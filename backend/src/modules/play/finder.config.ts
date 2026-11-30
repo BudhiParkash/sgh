@@ -51,6 +51,10 @@ export const POST_KINDS = ["squad_needs_players", "player_needs_squad"] as const
 export type PostKind = (typeof POST_KINDS)[number];
 export const REPORT_REASONS = ["harassment", "fake_profile", "spam", "cheating", "underage", "other"] as const;
 
+/** Endorsements teammates give each other (phase 2). Max 3 per teammate. */
+export const ENDORSEMENT_TAGS: Option[] = [o("good_comms", "Good comms"), o("clutch", "Clutch player"), o("friendly", "Friendly"), o("reliable", "Shows up on time"), o("smart_calls", "Smart calls")];
+export const MAX_ENDORSEMENT_TAGS = 3;
+
 export const FINDER_LIMITS = {
   openPostsPerPlayer: 2,
   pendingOutgoingRequests: 5,
@@ -69,6 +73,9 @@ export function finderOptions() {
     regions: REGIONS,
     genders: [o("undisclosed", "Prefer not to say"), o("woman", "Woman"), o("man", "Man"), o("nonbinary", "Non-binary")],
     reportReasons: [o("harassment", "Harassment or abuse"), o("fake_profile", "Fake profile"), o("spam", "Spam or selling"), o("cheating", "Hacks or cheating"), o("underage", "Under 18"), o("other", "Something else")],
+    endorsements: ENDORSEMENT_TAGS,
+    maxEndorsementTags: MAX_ENDORSEMENT_TAGS,
+    quickMatchMinutes: [15, 30, 60],
     postHours: FINDER_LIMITS.postHours,
     limits: { openPostsPerPlayer: FINDER_LIMITS.openPostsPerPlayer, pendingOutgoingRequests: FINDER_LIMITS.pendingOutgoingRequests },
   };

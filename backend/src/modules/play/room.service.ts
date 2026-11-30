@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { decrypt } from "../../lib/crypto.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { credit } from "./coins.service.js";
+import { finderRoomBonus } from "./finder.service.js";
 import { publicPlayerName } from "./player-auth.js";
 import { PlayerModel, RoomEntryMemberModel, RoomEntryModel, RoomModel, ROOM_MODES, SquadModel, type RoomMode } from "./play.models.js";
 
@@ -186,5 +187,7 @@ export async function completeRoom(room: Room): Promise<{ standings: StandingRow
   room.completedAt = room.completedAt ?? new Date();
   room.finalStandings = standings;
   await room.save();
+  // Squad Finder: squads that include a teammate found on the board get a bonus (idempotent per room/player).
+  await finderRoomBonus(room, entries, new Set(standings.filter((s) => s.matchesPlayed > 0).map((s) => s.entryId)));
   return { standings, credited };
 }

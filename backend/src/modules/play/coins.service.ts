@@ -4,7 +4,7 @@ import { conflict } from "../../lib/errors.js";
 import { getSettings } from "../settings/settings.model.js";
 import { CoinTxModel, PlayerModel } from "./play.models.js";
 
-type Reason = "spin" | "streak_bonus" | "room_prize" | "redeem" | "redeem_refund" | "admin_adjust";
+type Reason = "spin" | "streak_bonus" | "room_prize" | "redeem" | "redeem_refund" | "admin_adjust" | "finder_bonus";
 const IST_OFFSET_MS = 5.5 * 3_600_000;
 
 /** Calendar day in India (IST), YYYY-MM-DD. */
@@ -78,6 +78,8 @@ export async function playConfig() {
     streakBonuses: (play?.streakBonuses ?? []).map((b) => ({ day: b.day, coins: b.coins })),
     redeemMinAccountAgeDays: play?.redeemMinAccountAgeDays ?? 7,
     redeemMonthlyCap: play?.redeemMonthlyCap ?? 2,
+    finderFirstMatchCoins: play?.finderFirstMatchCoins ?? 25,
+    finderRoomCoins: play?.finderRoomCoins ?? 20,
   };
 }
 

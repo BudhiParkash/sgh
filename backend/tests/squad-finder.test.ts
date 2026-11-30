@@ -2,9 +2,13 @@
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AuditLogModel } from "../src/modules/audit/audit.model.js";
-import { GamerProfileModel, LfgPostModel } from "../src/modules/play/finder.models.js";
+import sharp from "sharp";
+import { EndorsementModel, GamerProfileModel, LfgPostModel, SquadMessageModel, TierVerificationModel } from "../src/modules/play/finder.models.js";
+import { PlayerNotificationModel } from "../src/modules/play/notifications.js";
+import { completeRoom } from "../src/modules/play/room.service.js";
+import { getSettings } from "../src/modules/settings/settings.model.js";
 import { setGoogleVerifierForTests } from "../src/modules/play/player-auth.js";
-import { PlayerModel, SquadModel } from "../src/modules/play/play.models.js";
+import { CoinTxModel, PlayerModel, RoomEntryModel, RoomModel, SquadModel } from "../src/modules/play/play.models.js";
 import { createAdmin, freshIp, makeApp, signInWith2fa } from "./helpers.js";
 
 const app = makeApp();
@@ -219,5 +223,336 @@ describe("Squad Finder", () => {
     expect((await call(p, "delete", "/me").send({ confirm: "DELETE" })).status).toBe(204);
     expect(await GamerProfileModel.countDocuments({ player: p.id })).toBe(0);
     expect((await LfgPostModel.findById(post2))!).toMatchObject({ status: "closed", note: "" });
+  });
+});
+
+describe("Squad Finder phase 2", () => {
+  /** Captain + a player who joined through the board (accepted request). */
+  async function matched(capSub: string, joinSub: string) {
+    const cap = await player(capSub);
+    const squadId = await squadOf(cap, `Sq ${capSub}`);
+    const post = await call(cap, "post", "/finder/posts").send(squadPost(squadId, { needCount: 1 }));
+    expect(post.status, JSON.stringify(post.body)).toBe(201);
+    const j = await player(joinSub);
+    const rq = await call(j, "post", `/finder/posts/${post.body.data.id}/requests`).send({ message: "hi" });
+    expect(rq.status).toBe(201);
+    return { cap, j, squadId, requestId: rq.body.data.id as string };
+  }
+  const notes = async (a: PA) => {
+    const r = await call(a, "get", "/notifications");
+    expect(r.status).toBe(200);
+    return r.body.data as { items: any[]; unread: number };
+  };
+
+  it("notifications: request received, accepted, declined; mark as read", async () => {
+    const { cap, j, requestId } = await matched("n_cap", "n_join");
+    const capN = await notes(cap);
+    expect(capN.unread).toBe(1);
+    expect(capN.items[0]).toMatchObject({ type: "finder_request", title: expect.stringContaining("IGN_n_join wants to join"), body: "hi", link: "/squad-finder?tab=mine", read: false });
+    expect((await call(cap, "get", "/notifications/count")).body.data).toEqual({ unread: 1 });
+
+    expect((await call(cap, "post", `/finder/requests/${requestId}/accept`)).status).toBe(200);
+    const jN = await notes(j);
+    expect(jN.items.map((n) => n.type)).toEqual(expect.arrayContaining(["finder_accepted", "coins_bonus"]));
+    expect(jN.items.find((n) => n.type === "finder_accepted").title).toContain("accepted your request");
+
+    const read = await call(j, "post", "/notifications/read").send({ ids: [jN.items[0].id] });
+    expect(read.body.data.unread).toBe(jN.unread - 1);
+    expect((await call(j, "post", "/notifications/read").send({})).body.data.unread).toBe(0);
+
+    // Decline → the requester hears about it.
+    const cap2 = await player("n_cap2");
+    const p2 = await call(cap2, "post", "/finder/posts").send(squadPost(await squadOf(cap2, "Decliners")));
+    const r2 = await call(j, "post", `/finder/posts/${p2.body.data.id}/requests`).send({});
+    expect((await call(cap2, "post", `/finder/requests/${r2.body.data.id}/decline`)).status).toBe(200);
+    expect((await notes(j)).items[0]).toMatchObject({ type: "finder_declined", read: false });
+
+    // Other players can't read or clear your notifications; signed out → 401.
+    expect((await request(app).get(`${P}/notifications`).set("X-Forwarded-For", freshIp())).status).toBe(401);
+  });
+
+  it("first-match bonus is paid once per player (both sides) and follows Settings → Play", async () => {
+    const { cap, j, requestId } = await matched("b_cap", "b_join");
+    expect((await call(cap, "post", `/finder/requests/${requestId}/accept`)).status).toBe(200);
+    const capP = await PlayerModel.findById(cap.id);
+    const jP = await PlayerModel.findById(j.id);
+    expect(capP!.coins).toBe(25);
+    expect(jP!.coins).toBe(25);
+    expect(await CoinTxModel.countDocuments({ player: j.id, reason: "finder_bonus" })).toBe(1);
+
+    // A second match for the same captain pays nothing more.
+    const p2 = await call(cap, "post", "/finder/posts").send(squadPost(await squadOf(cap, "Second"), { needCount: 1 }));
+    const k = await player("b_k");
+    const rk = await call(k, "post", `/finder/posts/${p2.body.data.id}/requests`).send({});
+    expect((await call(cap, "post", `/finder/requests/${rk.body.data.id}/accept`)).status).toBe(200);
+    expect((await PlayerModel.findById(cap.id))!.coins).toBe(25);
+    expect((await PlayerModel.findById(k.id))!.coins).toBe(25);
+
+    // 0 turns it off.
+    const s = await getSettings();
+    s.set("play.finderFirstMatchCoins", 0);
+    await s.save();
+    try {
+      const m = await matched("b_cap3", "b_join3");
+      expect((await call(m.cap, "post", `/finder/requests/${m.requestId}/accept`)).status).toBe(200);
+      expect((await PlayerModel.findById(m.j.id))!.coins).toBe(0);
+    } finally {
+      s.set("play.finderFirstMatchCoins", 25);
+      await s.save();
+    }
+  });
+
+  it("endorsements: only squad-mates, max 3 tags, editable, shown on the Player Card; blocked players can't", async () => {
+    const { cap, j, requestId } = await matched("e_cap", "e_join");
+    const stranger = await player("e_str");
+    expect((await call(stranger, "put", `/finder/endorsements/${cap.id}`).send({ tags: ["clutch"] })).status).toBe(403); // not a squad-mate yet
+    expect((await call(cap, "post", `/finder/requests/${requestId}/accept`)).status).toBe(200);
+
+    const mates = (await call(j, "get", "/finder/teammates")).body.data;
+    expect(mates).toHaveLength(1);
+    expect(mates[0]).toMatchObject({ player: { id: cap.id, name: "IGN_e_cap" }, myTags: [] });
+
+    expect((await call(j, "put", `/finder/endorsements/${cap.id}`).send({ tags: ["clutch", "good_comms", "friendly", "reliable"] })).status).toBe(400); // max 3
+    expect((await call(j, "put", `/finder/endorsements/${cap.id}`).send({ tags: ["wizard"] })).status).toBe(400);
+    expect((await call(j, "put", `/finder/endorsements/${j.id}`).send({ tags: ["clutch"] })).status).toBe(400); // self
+    const e1 = await call(j, "put", `/finder/endorsements/${cap.id}`).send({ tags: ["clutch", "good_comms"] });
+    expect(e1.status, JSON.stringify(e1.body)).toBe(200);
+    expect((await notes(cap)).items[0]).toMatchObject({ type: "finder_endorsed", body: "Clutch player, Good comms" });
+    // Editing doesn't notify again.
+    expect((await call(j, "put", `/finder/endorsements/${cap.id}`).send({ tags: ["clutch"] })).status).toBe(200);
+    expect((await notes(cap)).items.filter((n) => n.type === "finder_endorsed")).toHaveLength(1);
+    expect((await call(cap, "put", `/finder/endorsements/${j.id}`).send({ tags: ["clutch", "smart_calls"] })).status).toBe(200);
+
+    // Shown on the card (own profile, board posts, teammates list).
+    expect((await call(cap, "get", "/finder/profile")).body.data.endorsements).toEqual([{ tag: "clutch", count: 1 }]);
+    const p = await call(j, "post", "/finder/posts").send({ kind: "player_needs_squad", modes: ["classic"], languages: ["hi"] });
+    expect(p.body.data.author).toMatchObject({ endorsements: [{ tag: "clutch", count: 1 }, { tag: "smart_calls", count: 1 }], endorsementTotal: 2 });
+    expect((await call(j, "get", "/finder/teammates")).body.data[0].myTags).toEqual(["clutch"]);
+
+    // Endorsements from banned players stop counting; empty tags remove yours.
+    await PlayerModel.updateOne({ _id: j.id }, { $set: { status: "banned" } });
+    expect((await call(cap, "get", "/finder/profile")).body.data.endorsements).toEqual([]);
+    await PlayerModel.updateOne({ _id: j.id }, { $set: { status: "active" } });
+    expect((await call(j, "put", `/finder/endorsements/${cap.id}`).send({ tags: [] })).status).toBe(200);
+    expect((await call(cap, "get", "/finder/profile")).body.data.endorsements).toEqual([]);
+
+    // Block → can't endorse.
+    expect((await call(cap, "post", "/finder/blocks").send({ playerId: j.id })).status).toBe(204);
+    expect((await call(j, "put", `/finder/endorsements/${cap.id}`).send({ tags: ["clutch"] })).status).toBe(403);
+  });
+
+  it("room posts: linked to an open squad room, filterable by room, expire when registration closes; solo/closed rooms refused", async () => {
+    const now = Date.now();
+    const base = { mode: "squad", slotsTotal: 20, registrationOpensAt: new Date(now - 3_600_000), published: true, matches: [{ no: 1, map: "erangel", scheduledAt: new Date(now + 10 * 3_600_000) }] };
+    const room = await RoomModel.create({ ...base, title: "Sunday Squad Scrims", slug: `sunday-scrims-${now}`, registrationClosesAt: new Date(now + 2 * 3_600_000) });
+    const solo = await RoomModel.create({ ...base, mode: "solo", title: "Solo cup", slug: `solo-cup-${now}`, registrationClosesAt: new Date(now + 2 * 3_600_000) });
+    const closed = await RoomModel.create({ ...base, title: "Closed cup", slug: `closed-cup-${now}`, registrationClosesAt: new Date(now - 60_000) });
+
+    const cap = await player("r_cap");
+    const sq = await squadOf(cap, "Room Rats");
+    expect((await call(cap, "post", "/finder/posts").send(squadPost(sq, { roomSlug: solo.slug }))).status).toBe(400);
+    expect((await call(cap, "post", "/finder/posts").send(squadPost(sq, { roomSlug: closed.slug }))).status).toBe(409);
+    expect((await call(cap, "post", "/finder/posts").send(squadPost(sq, { roomSlug: "nope" }))).status).toBe(404);
+    const post = await call(cap, "post", "/finder/posts").send(squadPost(sq, { roomSlug: room.slug, hours: 24 }));
+    expect(post.status, JSON.stringify(post.body)).toBe(201);
+    expect(post.body.data.room).toMatchObject({ slug: room.slug, title: "Sunday Squad Scrims", mode: "squad" });
+    expect(Date.parse(post.body.data.expiresAt)).toBe(room.registrationClosesAt.getTime());
+
+    const other = await player("r_other");
+    await call(other, "post", "/finder/posts").send({ kind: "player_needs_squad", modes: ["classic"], languages: ["hi"] });
+    const forRoom = await board(null, { room: room.slug });
+    expect(forRoom.map((p) => p.id)).toEqual([post.body.data.id]);
+    expect(await board(null, { room: "missing-room" })).toEqual([]);
+  });
+
+  it("room bonus: squads with a Squad Finder teammate that played a completed room get coins once", async () => {
+    const { cap, j, squadId, requestId } = await matched("rb_cap", "rb_join");
+    expect((await call(cap, "post", `/finder/requests/${requestId}/accept`)).status).toBe(200);
+    const plain = await player("rb_plain");
+    const plainSquad = await squadOf(plain, "No Finder");
+    const now = Date.now();
+    const room = await RoomModel.create({
+      title: "Finder Cup",
+      slug: `finder-cup-${now}`,
+      mode: "duo",
+      slotsTotal: 10,
+      registrationOpensAt: new Date(now - 7_200_000),
+      registrationClosesAt: new Date(now - 3_600_000),
+      published: true,
+      matches: [{ no: 1, map: "erangel", scheduledAt: new Date(now - 1_800_000), status: "completed" }],
+    });
+    const e1 = await RoomEntryModel.create({ room: room._id, captain: cap.id, squad: squadId, teamName: "A", players: [cap.id, j.id], status: "confirmed", slot: 1 });
+    const e2 = await RoomEntryModel.create({ room: room._id, captain: plain.id, squad: plainSquad, teamName: "B", players: [plain.id], status: "confirmed", slot: 2 });
+    room.matches[0]!.results = [{ entry: e1._id, placement: 1, kills: 2 }, { entry: e2._id, placement: 2, kills: 0 }] as never;
+    await room.save();
+
+    const before = (await PlayerModel.findById(cap.id))!.coins;
+    await completeRoom((await RoomModel.findById(room._id))!);
+    expect((await PlayerModel.findById(cap.id))!.coins).toBe(before + 20);
+    expect((await PlayerModel.findById(j.id))!.coins).toBe(before + 20);
+    expect((await PlayerModel.findById(plain.id))!.coins).toBe(0);
+    // Completing again doesn't pay twice.
+    await completeRoom((await RoomModel.findById(room._id))!);
+    expect((await PlayerModel.findById(cap.id))!.coins).toBe(before + 20);
+    expect((await notes(j)).items[0]).toMatchObject({ type: "coins_bonus", title: expect.stringContaining("Finder Cup") });
+  });
+
+  it("admin stats include endorsements and bonus coins; account deletion erases endorsements and notifications", async () => {
+    const { cap, j, requestId } = await matched("d_cap", "d_join");
+    expect((await call(cap, "post", `/finder/requests/${requestId}/accept`)).status).toBe(200);
+    expect((await call(j, "put", `/finder/endorsements/${cap.id}`).send({ tags: ["friendly"] })).status).toBe(200);
+    expect((await call(j, "delete", "/me").send({ confirm: "DELETE" })).status).toBe(204);
+    expect(await EndorsementModel.countDocuments({ from: j.id })).toBe(0);
+    expect(await PlayerNotificationModel.countDocuments({ player: j.id })).toBe(0);
+
+    await createAdmin("super_admin", "finder-stats@test.local");
+    const s = await signInWith2fa(app, "finder-stats@test.local");
+    const stats = await s.agent.get(`${A}/squad-finder/stats`).set("X-Forwarded-For", s.ip);
+    expect(stats.status).toBe(200);
+    expect(stats.body.data).toMatchObject({ endorsements7d: expect.any(Number), bonusCoins7d: expect.any(Number) });
+    expect(stats.body.data.bonusCoins7d).toBeGreaterThanOrEqual(50);
+  });
+});
+
+describe("Squad Finder phase 3", () => {
+  const quick = (a: PA, body: Record<string, unknown>) => call(a, "post", "/finder/quick").send({ mode: "classic", languages: ["hi"], ...body });
+  const myTicket = async (a: PA) => (await call(a, "get", "/finder/quick")).body.data;
+  async function duo(capSub: string, mateSub: string) {
+    const cap = await player(capSub);
+    const mate = await player(mateSub);
+    const sq = await call(cap, "post", "/squads").send({ name: `Chat ${capSub}`, tag: "CHT" });
+    expect((await call(mate, "post", "/squads/join").send({ code: sq.body.data.inviteCode })).status).toBe(200);
+    return { cap, mate, squadId: sq.body.data.id as string };
+  }
+
+  it("Quick Match groups 4 compatible players into a new squad (shared language, same mode, compatible perspective)", async () => {
+    const a = await player("qm_a");
+    const c = await player("qm_c");
+    const d = await player("qm_d");
+    const e = await player("qm_e");
+    const f = await player("qm_f");
+    const g = await player("qm_g");
+    const noCard = await player("qm_nocard", null);
+    expect((await quick(noCard, {})).status).toBe(400);
+    expect((await quick(a, { mode: "zombie" })).status).toBe(400);
+    expect((await quick(a, { womenOnly: true })).status).toBe(403);
+
+    const ta = await quick(a, { perspective: "tpp" });
+    expect(ta.status, JSON.stringify(ta.body)).toBe(201);
+    expect(ta.body.data).toMatchObject({ status: "waiting", waiting: 1, needed: 4 });
+    expect((await quick(a, {})).status).toBe(409); // already searching
+    await quick(c, { languages: ["hi", "ta"] });
+    await quick(d, { perspective: "fpp" }); // clashes with a's TPP
+    await quick(e, { languages: ["ta"], perspective: "tpp" }); // no shared language with a
+    await quick(f, {});
+    expect((await myTicket(f)).status).toBe("waiting");
+
+    const tg = await quick(g, { perspective: "tpp", languages: ["hi", "en"] });
+    expect(tg.body.data.status, JSON.stringify(tg.body)).toBe("matched");
+    expect(tg.body.data.squad).toMatchObject({ tag: "QM", members: 4 });
+    const squadId = tg.body.data.squad.id;
+    for (const x of [a, c, f]) expect((await myTicket(x)).squad.id).toBe(squadId);
+    expect((await myTicket(d)).status).toBe("waiting");
+    expect((await myTicket(e)).status).toBe("waiting");
+    const sq = await SquadModel.findById(squadId);
+    expect(String(sq!.captain)).toBe(a.id); // longest waiting
+    expect(sq!.members.map((m) => String(m.player)).sort()).toEqual([a.id, c.id, f.id, g.id].sort());
+    expect((await call(a, "get", "/notifications")).body.data.items[0]).toMatchObject({ type: "quick_match_found" });
+
+    // Cancel leaves the queue.
+    expect((await call(d, "delete", "/finder/quick")).status).toBe(204);
+    expect((await myTicket(d)).status).toBe("cancelled");
+  });
+
+  it("Quick Match never groups players who blocked each other", async () => {
+    const ps = await Promise.all(["qb1", "qb2", "qb3", "qb4", "qb5"].map((s) => player(s)));
+    const [p1, p2, p3, p4, p5] = ps as [PA, PA, PA, PA, PA];
+    expect((await call(p1, "post", "/finder/blocks").send({ playerId: p2.id })).status).toBe(204);
+    for (const p of [p1, p2, p3, p4]) expect((await quick(p, { mode: "arena" })).status).toBe(201);
+    expect((await myTicket(p4)).status).toBe("waiting"); // p1 + p2 can't be together
+    const t5 = await quick(p5, { mode: "arena" });
+    expect(t5.body.data.status).toBe("matched");
+    const members = (await SquadModel.findById(t5.body.data.squad.id))!.members.map((m) => String(m.player));
+    expect(members).toHaveLength(4);
+    expect(members.includes(p1.id) && members.includes(p2.id)).toBe(false);
+  });
+
+  it("squad chat: members only, contact filter, blocked authors hidden, report removes the message", async () => {
+    const { cap, mate, squadId } = await duo("ch_cap", "ch_mate");
+    const outsider = await player("ch_out");
+    expect((await call(outsider, "get", `/finder/squads/${squadId}/messages`)).status).toBe(404);
+    expect((await call(outsider, "post", `/finder/squads/${squadId}/messages`).send({ text: "hi" })).status).toBe(404);
+    expect((await call(cap, "post", `/finder/squads/${squadId}/messages`).send({ text: "add me on insta" })).status).toBe(400);
+    expect((await call(cap, "post", `/finder/squads/${squadId}/messages`).send({ text: "   " })).status).toBe(400);
+    const m1 = await call(cap, "post", `/finder/squads/${squadId}/messages`).send({ text: "Classic at 9? I'll IGL" });
+    expect(m1.status, JSON.stringify(m1.body)).toBe(201);
+    const m2 = await call(mate, "post", `/finder/squads/${squadId}/messages`).send({ text: "you are trash" });
+    const read = (await call(cap, "get", `/finder/squads/${squadId}/messages`)).body.data;
+    expect(read.squad).toMatchObject({ id: squadId, members: 2 });
+    expect(read.messages.map((m: any) => [m.text, m.mine])).toEqual([["Classic at 9? I'll IGL", true], ["you are trash", false]]);
+    const after = (await call(cap, "get", `/finder/squads/${squadId}/messages`).query({ after: read.messages[0].createdAt })).body.data.messages;
+    expect(after.map((m: any) => m.id)).toEqual([m2.body.data.id]);
+
+    // Reporting a message someone else wrote, or one from a squad you're not in, fails.
+    expect((await call(outsider, "post", "/finder/reports").send({ playerId: mate.id, messageId: m2.body.data.id, reason: "harassment" })).status).toBe(404);
+    expect((await call(cap, "post", "/finder/reports").send({ playerId: mate.id, messageId: m1.body.data.id, reason: "harassment" })).status).toBe(404); // m1 was written by cap, not mate
+    expect((await call(cap, "post", "/finder/reports").send({ playerId: mate.id, messageId: m2.body.data.id, reason: "harassment", block: true })).status).toBe(201);
+    // Blocked → the author's messages are hidden for the blocker.
+    expect((await call(cap, "get", `/finder/squads/${squadId}/messages`)).body.data.messages.map((m: any) => m.text)).toEqual(["Classic at 9? I'll IGL"]);
+
+    await createAdmin("super_admin", "finder-chat@test.local");
+    const admin = await signInWith2fa(app, "finder-chat@test.local");
+    const reports = (await admin.agent.get(`${A}/squad-finder/reports`).set("X-Forwarded-For", admin.ip)).body.data;
+    const r = reports.find((x: any) => x.message?.id === m2.body.data.id);
+    expect(r.message.text).toBe("you are trash");
+    const res = await admin.agent.post(`${A}/squad-finder/reports/${r.id}/resolve`).set("X-Forwarded-For", admin.ip).set("X-CSRF-Token", admin.csrf).send({ action: "remove_posts", note: "Abuse in chat" });
+    expect(res.status).toBe(200);
+    // Removed for everyone, including the author (the block also hides cap's messages from mate, both ways).
+    expect((await call(mate, "get", `/finder/squads/${squadId}/messages`)).body.data.messages).toEqual([]);
+    expect((await SquadMessageModel.findById(m2.body.data.id))!.removedAt).toBeInstanceOf(Date);
+  });
+
+  it("tier verification: private screenshot, admin approves → Verified badge; reject needs a note; image erased after decision", async () => {
+    const p = await player("tv_p", { tier: "ace" });
+    const png = await sharp({ create: { width: 600, height: 400, channels: 3, background: "#224488" } }).png().toBuffer();
+    expect((await call(p, "post", "/finder/tier-verification").field("tier", "ace")).status).toBe(400); // no file
+    expect((await call(p, "post", "/finder/tier-verification").field("tier", "legend").attach("screenshot", png, "rank.png")).status).toBe(400);
+    expect((await call(p, "post", "/finder/tier-verification").field("tier", "ace").attach("screenshot", Buffer.from("not an image at all, just text"), "rank.png")).status).toBe(415);
+    const sent = await call(p, "post", "/finder/tier-verification").field("tier", "conqueror").attach("screenshot", png, "rank.png");
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    expect(sent.body.data).toMatchObject({ tier: "conqueror", status: "pending" });
+    expect((await call(p, "post", "/finder/tier-verification").field("tier", "ace").attach("screenshot", png, "rank.png")).status).toBe(409);
+    expect((await call(p, "get", "/finder/tier-verification")).body.data.status).toBe("pending");
+
+    await createAdmin("super_admin", "finder-tier@test.local");
+    const admin = await signInWith2fa(app, "finder-tier@test.local");
+    const list = (await admin.agent.get(`${A}/squad-finder/verifications`).set("X-Forwarded-For", admin.ip)).body.data;
+    const item = list.find((x: any) => x.player.id === p.id);
+    expect(item).toMatchObject({ tier: "conqueror", cardTier: "ace" });
+    const img = await admin.agent.get(`${A}/squad-finder/verifications/${item.id}/image`).set("X-Forwarded-For", admin.ip);
+    expect(img.body.data.dataUrl).toMatch(/^data:image\/webp;base64,/);
+    const post = (path: string, body: object) => admin.agent.post(`${A}/squad-finder${path}`).set("X-Forwarded-For", admin.ip).set("X-CSRF-Token", admin.csrf).send(body);
+    expect((await post(`/verifications/${item.id}/decide`, { decision: "reject" })).status).toBe(400); // note required
+    expect((await post(`/verifications/${item.id}/decide`, { decision: "approve", tier: "ace_master" })).status).toBe(200); // admin corrects the tier
+    expect((await TierVerificationModel.findById(item.id).select("+image"))!.image).toBeUndefined();
+    expect((await admin.agent.get(`${A}/squad-finder/verifications/${item.id}/image`).set("X-Forwarded-For", admin.ip)).status).toBe(404);
+
+    const prof = (await call(p, "get", "/finder/profile")).body.data;
+    expect(prof).toMatchObject({ tier: "ace_master", verifiedTier: "ace_master", tierVerified: true });
+    const board1 = await call(p, "post", "/finder/posts").send({ kind: "player_needs_squad", modes: ["classic"], languages: ["hi"] });
+    expect(board1.body.data.author).toMatchObject({ tier: "ace_master", tierVerified: true });
+    expect((await call(p, "get", "/notifications")).body.data.items[0]).toMatchObject({ type: "tier_verified" });
+    // Changing the tier on the card drops the badge.
+    await call(p, "put", "/finder/profile").send({ languages: ["hi"], tier: "conqueror" });
+    expect((await call(p, "get", "/finder/profile")).body.data.tierVerified).toBe(false);
+
+    // Reject path.
+    const s2 = await call(p, "post", "/finder/tier-verification").field("tier", "conqueror").attach("screenshot", png, "rank.png");
+    expect((await post(`/verifications/${s2.body.data.id}/decide`, { decision: "reject", note: "Screenshot doesn't show the rank" })).status).toBe(200);
+    expect((await call(p, "get", "/finder/tier-verification")).body.data).toMatchObject({ status: "rejected", adminNote: "Screenshot doesn't show the rank" });
+
+    // Deleting the account erases screenshots and requests.
+    expect((await call(p, "delete", "/me").send({ confirm: "DELETE" })).status).toBe(204);
+    expect(await TierVerificationModel.countDocuments({ player: p.id })).toBe(0);
   });
 });

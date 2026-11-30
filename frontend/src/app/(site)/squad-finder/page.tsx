@@ -19,6 +19,10 @@ const FAQ = [
   { q: "Is the Squad Finder free?", a: "Yes. Everything on Shivanshi Gaming Hub is free — no entry fees, no paid slots, no real money." },
   { q: "How do we play together after matching?", a: "When a request is accepted, the player joins the squad on this site. Squad members can see each other's BGMI name and Character ID, so you add each other in BGMI and play." },
   { q: "What are women-only squads?", a: "Posts that only players whose Player Card says “Woman” can see and join. Gender is optional and private — it's never shown unless you turn on the badge." },
+  { q: "What are endorsements and bonus coins?", a: "After you squad up, teammates can endorse each other (Good comms, Clutch player, Shows up on time…) and the badges show on your Player Card. You also get bonus SGC coins for your first teammate found, and when your squad plays a custom room together. SGC coins have no cash value." },
+  { q: "What is Quick Match?", a: "Pick a mode, perspective and the languages you speak, and we group you with 3 other players who match. A new squad is created for you with its own squad chat." },
+  { q: "What does the Verified tier badge mean?", a: "The player sent a screenshot of their rank and our team checked it. Screenshots are private and deleted right after the check." },
+  { q: "Can I find teammates for a specific custom room?", a: "Yes. Open the room and tap “Find teammates for this room”. Posts for a room come down automatically when its registration closes." },
   { q: "Why can't I share my number or Instagram in a post?", a: "To keep players safe from spam and harassment, contact details stay off the board. Character IDs are shared automatically once you're in the same squad." },
 ];
 

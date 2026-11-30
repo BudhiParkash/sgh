@@ -66,7 +66,7 @@ export function Header() {
           </ul>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           <SavedLink />
           <Button asChild variant="ghost" size="icon">
             <Link href="/search" aria-label="Search"><Search className="size-5" aria-hidden="true" /></Link>

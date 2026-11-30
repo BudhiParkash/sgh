@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { CalendarDays, Coins, Crown, Map as MapIcon, Radio, Users } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, Coins, Crown, Map as MapIcon, Radio, UserPlus, Users } from "lucide-react";
 import { RoomActions } from "@/components/play/room-actions";
 import { RoomStateBadge } from "@/components/play/room-card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Card } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
@@ -194,6 +196,13 @@ export default async function RoomPage({ params }: { params: Promise<{ slug: str
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:self-start">
           <RoomActions slug={room.slug} mode={room.mode} registration={room.registration} />
+          {room.mode !== "solo" && room.registration !== "closed" && room.status === "upcoming" && (
+            <Card className="flex flex-col gap-3 p-5 text-sm">
+              <h2 className="flex items-center gap-2 text-lg font-bold"><UserPlus className="size-5 text-primary" aria-hidden="true" /> No full squad?</h2>
+              <p className="text-muted">Find teammates for this room on Squad Finder. Once you&apos;re in the same squad, the captain registers it here.</p>
+              <Button asChild variant="secondary"><Link href={`/squad-finder?room=${encodeURIComponent(room.slug)}`}>Find teammates for this room</Link></Button>
+            </Card>
+          )}
           <Card className="flex flex-col gap-3 p-5 text-sm">
             <h2 className="text-lg font-bold">Details</h2>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">

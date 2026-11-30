@@ -135,6 +135,10 @@ export interface FinderOptions {
   regions: FinderOption[];
   genders: FinderOption[];
   reportReasons: FinderOption[];
+  /** Endorsement tags teammates can give each other. */
+  endorsements: FinderOption[];
+  maxEndorsementTags: number;
+  quickMatchMinutes: number[];
   postHours: number[];
   limits: { openPostsPerPlayer: number; pendingOutgoingRequests: number };
 }
@@ -156,6 +160,15 @@ export interface GamerProfile {
   showGenderBadge: boolean;
   /** BGMI name and Character ID are set in the account. */
   complete: boolean;
+  /** Endorsements received from teammates (read-only). */
+  endorsements?: EndorsementCount[];
+  /** Tier an admin confirmed from a screenshot; the badge shows while `tier` still matches. */
+  verifiedTier?: string;
+  tierVerified?: boolean;
+}
+export interface EndorsementCount {
+  tag: string;
+  count: number;
 }
 export interface PlayerCardInfo {
   id: string;
@@ -170,6 +183,10 @@ export interface PlayerCardInfo {
   mic: boolean;
   about: string;
   genderBadge?: Gender;
+  tierVerified?: boolean;
+  /** Top endorsements from teammates. */
+  endorsements?: EndorsementCount[];
+  endorsementTotal?: number;
 }
 export type PostKind = "squad_needs_players" | "player_needs_squad";
 export interface LfgPost {
@@ -188,6 +205,8 @@ export interface LfgPost {
   tier: string;
   mic: boolean;
   womenOnly: boolean;
+  /** The custom room this post is for, if any. */
+  room?: { slug: string; title: string; mode: RoomMode; registrationClosesAt: string };
   note: string;
   status: "open" | "closed" | "removed" | "expired";
   closedReason?: string;
@@ -208,4 +227,55 @@ export interface JoinRequest {
   type: "join" | "invite";
   squad?: { id: string; name: string; tag: string; members: number };
   player: PlayerCardInfo;
+}
+
+export interface Teammate {
+  player: PlayerCardInfo;
+  squads: { id: string; name: string; tag: string }[];
+  /** Tags you gave this teammate. */
+  myTags: string[];
+}
+
+export interface PlayerNotification {
+  id: string;
+  type: "finder_request" | "finder_accepted" | "finder_declined" | "finder_endorsed" | "coins_bonus" | "quick_match_found" | "tier_verified" | "tier_rejected";
+  title: string;
+  body: string;
+  link: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface QuickTicket {
+  id: string;
+  game: string;
+  mode: string;
+  perspective: string;
+  languages: string[];
+  womenOnly: boolean;
+  status: "waiting" | "matched" | "cancelled" | "expired";
+  expiresAt: string;
+  createdAt: string;
+  /** Players searching right now with the same mode (including you). */
+  waiting: number;
+  needed: number;
+  squad?: { id: string; name: string; tag: string; members: number };
+}
+
+export interface ChatMessage {
+  id: string;
+  text: string;
+  createdAt: string;
+  mine: boolean;
+  author: { id: string; name: string; avatarUrl: string };
+}
+
+export interface TierVerification {
+  id: string;
+  game: string;
+  tier: string;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  adminNote: string;
+  createdAt: string;
+  handledAt?: string;
 }

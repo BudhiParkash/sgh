@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Ban, Clock, Flag, Mic, UserPlus, Users, Venus } from "lucide-react";
+import Link from "next/link";
+import { Ban, Clock, Flag, Mic, Swords, UserPlus, Users, Venus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -29,6 +30,12 @@ export function PostCard({ post, opts, actions }: { post: LfgPost; opts: FinderO
         {post.mic && <Badge><Mic className="mr-1 size-3.5" aria-hidden="true" />{squadPost ? "Mic required" : "Has mic"}</Badge>}
         <span className="ml-auto flex items-center gap-1 text-xs text-subtle"><Clock className="size-3.5" aria-hidden="true" />{post.status === "open" ? timeLeft(post.expiresAt) : post.status}</span>
       </div>
+      {post.room && (
+        <Link href={`/custom-rooms/${post.room.slug}`} className="flex items-center gap-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-sm text-accent [@media(hover:hover)]:hover:underline">
+          <Swords className="size-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate">For custom room: <strong>{post.room.title}</strong></span>
+        </Link>
+      )}
       {post.squad && (
         <p className="flex items-center gap-2 font-semibold"><Users className="size-4 text-primary" aria-hidden="true" /><span className="text-muted">[{post.squad.tag}]</span> {post.squad.name} <span className="text-sm font-normal text-muted">· {post.squad.members}/5</span></p>
       )}
@@ -106,7 +113,7 @@ function RequestDialog({ post, onClose, onSent }: { post: LfgPost | null; onClos
   );
 }
 
-export function ReportDialog({ target, opts, onClose, onDone }: { target: { playerId: string; name: string; postId?: string } | null; opts: FinderOptions; onClose: () => void; onDone: (blocked: boolean) => void }) {
+export function ReportDialog({ target, opts, onClose, onDone }: { target: { playerId: string; name: string; postId?: string; messageId?: string } | null; opts: FinderOptions; onClose: () => void; onDone: (blocked: boolean) => void }) {
   const [reason, setReason] = useState("harassment");
   const [details, setDetails] = useState("");
   const [block, setBlock] = useState(true);
@@ -122,7 +129,7 @@ export function ReportDialog({ target, opts, onClose, onDone }: { target: { play
             setBusy(true);
             setErr(null);
             try {
-              await playerFetch("/finder/reports", { method: "POST", body: { playerId: target!.playerId, postId: target!.postId, reason, details, block } });
+              await playerFetch("/finder/reports", { method: "POST", body: { playerId: target!.playerId, postId: target!.postId, messageId: target!.messageId, reason, details, block } });
               onDone(block);
             } catch (x) {
               setErr(errorText(x));
@@ -150,7 +157,22 @@ export function ReportDialog({ target, opts, onClose, onDone }: { target: { play
   );
 }
 
-export function FinderBoard({ opts, profile, onNeedCard }: { opts: FinderOptions; profile: GamerProfile | null; onNeedCard: () => void }) {
+export function FinderBoard({
+  opts,
+  profile,
+  onNeedCard,
+  room,
+  onClearRoom,
+  onPostForRoom,
+}: {
+  opts: FinderOptions;
+  profile: GamerProfile | null;
+  onNeedCard: () => void;
+  /** When set, only posts for this custom room are shown. */
+  room?: { slug: string; title: string } | null;
+  onClearRoom?: () => void;
+  onPostForRoom?: () => void;
+}) {
   const { me, openSignIn } = usePlayer();
   const g = gameOf(opts);
   const [f, setF] = useState<Filters>(NO_FILTERS);
@@ -167,6 +189,7 @@ export function FinderBoard({ opts, profile, onNeedCard }: { opts: FinderOptions
     async (p: number) => {
       const qs = new URLSearchParams({ game: "bgmi", page: String(p), limit: String(PAGE) });
       for (const [k, val] of Object.entries(f)) if (val) qs.set(k, String(val));
+      if (room) qs.set("room", room.slug);
       try {
         const data = await playerFetch<LfgPost[]>(`/finder/posts?${qs}`);
         setPosts((old) => (p === 1 ? data : [...(old ?? []), ...data]));
@@ -178,7 +201,7 @@ export function FinderBoard({ opts, profile, onNeedCard }: { opts: FinderOptions
         setPosts((old) => old ?? []);
       }
     },
-    [f],
+    [f, room],
   );
   useEffect(() => {
     const id = setTimeout(() => void load(1), 0);
@@ -214,6 +237,14 @@ export function FinderBoard({ opts, profile, onNeedCard }: { opts: FinderOptions
 
   return (
     <div className="flex flex-col gap-6">
+      {room && (
+        <Card className="flex flex-wrap items-center gap-3 border-accent/50 p-4">
+          <Swords className="size-5 shrink-0 text-accent" aria-hidden="true" />
+          <p className="min-w-0 flex-1 text-sm">Showing teammates for <Link href={`/custom-rooms/${room.slug}`} className="font-semibold underline">{room.title}</Link>. Squad up here, then the captain registers the squad on the room page.</p>
+          {onPostForRoom && <Button size="sm" onClick={onPostForRoom}>Post for this room</Button>}
+          {onClearRoom && <Button size="sm" variant="ghost" onClick={onClearRoom}><X aria-hidden="true" /> All posts</Button>}
+        </Card>
+      )}
       <Card className="flex flex-col gap-4 p-4">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {select("ff-kind", "Show", "kind", [{ key: "squad_needs_players", label: "Squads with open spots" }, { key: "player_needs_squad", label: "Players looking" }])}
@@ -236,7 +267,10 @@ export function FinderBoard({ opts, profile, onNeedCard }: { opts: FinderOptions
       {posts === null ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-72" />)}</div>
       ) : posts.length === 0 ? (
-        <EmptyState title="No posts match yet" description="Be the first: post that you need a squad (or that your squad needs players). Posts stay up for up to 24 hours." />
+        <EmptyState
+          title={room ? "No posts for this room yet" : "No posts match yet"}
+          description={room ? "Be the first: post that you need a squad for this room, or that your squad needs players for it." : "Be the first: post that you need a squad (or that your squad needs players). Posts stay up for up to 24 hours."}
+        />
       ) : (
         <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {posts.map((p) => (

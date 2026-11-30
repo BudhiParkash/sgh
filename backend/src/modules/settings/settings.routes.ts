@@ -32,6 +32,8 @@ const updateSchema = z
         streakBonuses: z.array(z.object({ day: z.number().int().min(2).max(7), coins: z.number().int().min(1).max(1000) })).max(6),
         redeemMinAccountAgeDays: z.number().int().min(0).max(90),
         redeemMonthlyCap: z.number().int().min(1).max(30),
+        finderFirstMatchCoins: z.number().int().min(0).max(1000),
+        finderRoomCoins: z.number().int().min(0).max(1000),
       })
       .partial(),
     retentionDays: z.object({ contactEnquiries: z.number().int().min(0).max(3650), feedback: z.number().int().min(0).max(3650), reports: z.number().int().min(0).max(3650), privacyRequests: z.number().int().min(0).max(3650), ipHashes: z.number().int().min(1).max(365) }).partial(),

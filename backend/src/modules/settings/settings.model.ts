@@ -51,6 +51,10 @@ const settingsSchema = new Schema(
       },
       redeemMinAccountAgeDays: { type: Number, default: 7 },
       redeemMonthlyCap: { type: Number, default: 2 },
+      /** Squad Finder: one-time bonus for each player's first teammate match (0 = off). */
+      finderFirstMatchCoins: { type: Number, default: 25 },
+      /** Squad Finder: per player, when a squad with a Squad Finder teammate plays a custom room (0 = off). */
+      finderRoomCoins: { type: Number, default: 20 },
     },
     /** Data retention (days) per data type — set with legal counsel (0 = keep until manually deleted). */
     retentionDays: {

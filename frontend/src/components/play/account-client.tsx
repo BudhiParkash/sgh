@@ -109,6 +109,7 @@ function SquadCard({ squad, meId, reload }: { squad: Squad; meId: string; reload
         ))}
       </ul>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
+      <Button size="sm" variant="secondary" className="self-start" asChild><Link href="/squad-finder?tab=teammates">Squad chat &amp; endorsements</Link></Button>
       <Button size="sm" variant="ghost" className="self-start text-danger" onClick={() => act("/leave", undefined, squad.isCaptain ? "Leave the squad? The captaincy passes to the next member (or the squad is closed if you're the only one)." : "Leave this squad?")}>
         Leave squad
       </Button>

@@ -11,6 +11,7 @@ import { v, validate } from "../../middleware/validate.js";
 import { audit } from "../audit/audit.service.js";
 import {
   contactInfoProblem,
+  ENDORSEMENT_TAGS,
   FINDER_GAMES,
   FINDER_GAME_KEYS,
   FINDER_LIMITS,
@@ -18,14 +19,19 @@ import {
   GENDERS,
   keysOf,
   LANGUAGES,
+  MAX_ENDORSEMENT_TAGS,
   PLAY_TIMES,
   POST_KINDS,
   REGIONS,
   REPORT_REASONS,
 } from "./finder.config.js";
-import { GamerProfileModel, JoinRequestModel, LfgPostModel, PlayerBlockModel, PlayerReportModel } from "./finder.models.js";
+import { EndorsementModel, GamerProfileModel, JoinRequestModel, LfgPostModel, PlayerBlockModel, PlayerReportModel, SquadMessageModel, TierVerificationModel } from "./finder.models.js";
+import { phase3CleanupForPlayer } from "./finder.phase3.js";
+import { areSquadMates, blockedIds, endorsementSummary, firstMatchBonus, isBlockedEitherWay, squadMates, type EndorsementCount } from "./finder.service.js";
+import { eraseNotifications, notify } from "./notifications.js";
 import { publicPlayerName, type PlayerSessionStore } from "./player-auth.js";
-import { PlayerModel, SquadModel, SQUAD_MAX_MEMBERS, SQUADS_PER_PLAYER } from "./play.models.js";
+import { CoinTxModel, PlayerModel, RoomModel, SquadModel, SQUAD_MAX_MEMBERS, SQUADS_PER_PLAYER } from "./play.models.js";
+import { registrationState } from "./room.service.js";
 
 /* Squad Finder — docs/architecture/16-squad-finder.md */
 
@@ -87,6 +93,8 @@ function postSchemaFor(game: string) {
       tier: oneOf(keysOf(g.tiers)).default(""),
       mic: z.boolean().default(false),
       womenOnly: z.boolean().default(false),
+      /** Optional custom room (slug) this post is for. */
+      roomSlug: z.string().trim().max(140).optional(),
       note: z.string().trim().max(200).default(""),
       hours: z.union(FINDER_LIMITS.postHours.map((h) => z.literal(h)) as unknown as [z.ZodLiteral<6>, z.ZodLiteral<12>, z.ZodLiteral<24>]).default(FINDER_LIMITS.defaultPostHours as 24),
     })
@@ -107,21 +115,16 @@ const listSchema = z.object({
   tier: z.string().max(30).optional(),
   mic: z.enum(["true", "false"]).optional(),
   womenOnly: z.enum(["true", "false"]).optional(),
+  /** Custom room slug: only posts for that room. */
+  room: z.string().trim().max(140).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
 // ── Shared helpers ─────────────────────────────────────────────────────────
-async function blockedIds(me: Types.ObjectId): Promise<Types.ObjectId[]> {
-  const rows = await PlayerBlockModel.find({ $or: [{ blocker: me }, { blocked: me }] }).select("blocker blocked").lean();
-  return rows.map((b) => (b.blocker.equals(me) ? b.blocked : b.blocker));
-}
-async function isBlockedEitherWay(a: Types.ObjectId, b: Types.ObjectId) {
-  return Boolean(await PlayerBlockModel.exists({ $or: [{ blocker: a, blocked: b }, { blocker: b, blocked: a }] }));
-}
 const openFilter = () => ({ status: "open" as const, expiresAt: { $gt: new Date() } });
 
-function cardOf(p: Player | undefined, prof: Profile | undefined) {
+function cardOf(p: Player | undefined, prof: Profile | undefined, endorsements: EndorsementCount[] = []) {
   return {
     id: p ? String(p._id) : "",
     name: publicPlayerName(p),
@@ -129,6 +132,8 @@ function cardOf(p: Player | undefined, prof: Profile | undefined) {
     roles: prof?.roles ?? [],
     playStyle: prof?.playStyle ?? "",
     tier: prof?.tier ?? "",
+    /** An admin checked a screenshot of this tier. */
+    tierVerified: Boolean(prof?.verifiedTier && prof.verifiedTier === prof.tier),
     languages: prof?.languages ?? [],
     region: prof?.region ?? "",
     playTimes: prof?.playTimes ?? [],
@@ -136,25 +141,32 @@ function cardOf(p: Player | undefined, prof: Profile | undefined) {
     about: prof?.about ?? "",
     /** Only when the player chose to show it. */
     genderBadge: prof?.showGenderBadge && prof.gender !== "undisclosed" ? prof.gender : undefined,
+    /** Top endorsements from teammates. */
+    endorsements: endorsements.slice(0, 3),
+    endorsementTotal: endorsements.reduce((n, e) => n + e.count, 0),
   };
 }
 
 async function postDtos(posts: Post[], viewer?: Types.ObjectId) {
   const authorIds = posts.map((p) => p.author);
-  const [players, profiles, squads, myReqs] = await Promise.all([
+  const [players, profiles, squads, myReqs, endorsements, rooms] = await Promise.all([
     PlayerModel.find({ _id: { $in: authorIds } }),
     GamerProfileModel.find({ player: { $in: authorIds } }),
     SquadModel.find({ _id: { $in: posts.map((p) => p.squad).filter(Boolean) } }).select("name tag members disbandedAt"),
     viewer ? JoinRequestModel.find({ from: viewer, post: { $in: posts.map((p) => p._id) } }).sort({ createdAt: -1 }) : [],
+    endorsementSummary(authorIds, posts[0]?.game ?? "bgmi"),
+    RoomModel.find({ _id: { $in: posts.map((p) => p.room).filter(Boolean) } }).select("slug title mode registrationClosesAt"),
   ]);
   return posts.map((p) => {
     const sq = p.squad ? squads.find((s) => s._id.equals(p.squad!)) : undefined;
     const req = myReqs.find((r) => r.post.equals(p._id));
+    const room = p.room ? rooms.find((x) => x._id.equals(p.room!)) : undefined;
     return {
       id: p.id,
       game: p.game,
       kind: p.kind,
-      author: cardOf(players.find((x) => x._id.equals(p.author)), profiles.find((x) => x.player.equals(p.author) && x.game === p.game)),
+      author: cardOf(players.find((x) => x._id.equals(p.author)), profiles.find((x) => x.player.equals(p.author) && x.game === p.game), endorsements.get(String(p.author))),
+      room: room ? { slug: room.slug, title: room.title, mode: room.mode, registrationClosesAt: room.registrationClosesAt } : undefined,
       squad: sq ? { id: sq.id, name: sq.name, tag: sq.tag, members: sq.members.length } : undefined,
       needCount: p.needCount,
       filled: p.filled,
@@ -211,7 +223,10 @@ export async function finderCleanupForPlayer(playerId: Types.ObjectId, opts: { e
     await PlayerBlockModel.deleteMany({ $or: [{ blocker: playerId }, { blocked: playerId }] });
     await LfgPostModel.updateMany({ author: playerId }, { $set: { note: "" } });
     await JoinRequestModel.updateMany({ $or: [{ from: playerId }, { to: playerId }] }, { $set: { message: "" } });
+    await EndorsementModel.deleteMany({ $or: [{ from: playerId }, { to: playerId }] });
+    await eraseNotifications(playerId);
   }
+  await phase3CleanupForPlayer(playerId, { erase: opts.erase });
 }
 
 // ── Public ─────────────────────────────────────────────────────────────────
@@ -242,7 +257,8 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
   r.get("/profile", auth, validate({ query: z.object({ game: z.enum(FINDER_GAME_KEYS).default("bgmi") }) }), async (req, res) => {
     const { game } = v<{ game: string }>(req.valid.query);
     const prof = await loadProfile(me(req), game);
-    ok(res, prof ? { game, ...pickProfile(prof), complete: Boolean(req.player!.ign && req.player!.characterId) } : null);
+    const endorsements = (await endorsementSummary([me(req)], game)).get(String(me(req))) ?? [];
+    ok(res, prof ? { game, ...pickProfile(prof), complete: Boolean(req.player!.ign && req.player!.characterId), endorsements } : null);
   });
   r.put("/profile", auth, validate({ query: z.object({ game: z.enum(FINDER_GAME_KEYS).default("bgmi") }) }), async (req, res) => {
     const { game } = v<{ game: string }>(req.valid.query);
@@ -254,7 +270,8 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
       await LfgPostModel.updateMany({ author: me(req), womenOnly: true, status: "open" }, { $set: { status: "closed", closedReason: "profile_changed" } });
     }
     const prof = await GamerProfileModel.findOneAndUpdate({ player: me(req), game }, { $set: body }, { new: true, upsert: true, setDefaultsOnInsert: true });
-    ok(res, { game, ...pickProfile(prof), complete: Boolean(req.player!.ign && req.player!.characterId) });
+    const endorsements = (await endorsementSummary([me(req)], game)).get(String(me(req))) ?? [];
+    ok(res, { game, ...pickProfile(prof), complete: Boolean(req.player!.ign && req.player!.characterId), endorsements });
   });
 
   // Board (signed-out visitors can browse; women-only posts are listed only to players whose card says "woman")
@@ -271,6 +288,11 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
     if (q.perspective) filter.perspective = { $in: [q.perspective, ""] };
     if (q.tier) filter.tier = q.tier;
     if (q.mic === "true") filter.mic = true;
+    if (q.room) {
+      const room = await RoomModel.findOne({ slug: q.room, published: true }).select("_id");
+      if (!room) return ok(res, [], buildMeta(q, 0));
+      filter.room = room._id;
+    }
     const canSeeWomenOnly = viewerProfile?.gender === "woman";
     if (q.womenOnly === "true") {
       if (!canSeeWomenOnly) return ok(res, [], buildMeta(q, 0));
@@ -298,6 +320,17 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
     const prof = await requireReady(p, game);
     if ((await LfgPostModel.countDocuments({ author: p._id, ...openFilter() })) >= FINDER_LIMITS.openPostsPerPlayer) throw conflict(`You can have ${FINDER_LIMITS.openPostsPerPlayer} open posts at a time. Close one first.`);
     if (b.womenOnly && prof.gender !== "woman") throw forbidden("Women-only posts are for players whose Player Card says Woman.");
+    let expiresAt = new Date(Date.now() + b.hours * HOUR);
+    let roomId: Types.ObjectId | undefined;
+    if (b.roomSlug) {
+      const room = await RoomModel.findOne({ slug: b.roomSlug, published: true });
+      if (!room) throw notFound("That custom room wasn't found.");
+      if (room.mode === "solo") throw badRequest("That room is solo — no teammates needed.");
+      if (registrationState(room) === "closed") throw conflict("Registration for that room has closed.");
+      roomId = room._id;
+      // A room post is useless once registration closes.
+      if (room.registrationClosesAt < expiresAt) expiresAt = room.registrationClosesAt;
+    }
     let squad: Types.ObjectId | undefined;
     let needCount = 1;
     if (b.kind === "squad_needs_players") {
@@ -325,8 +358,9 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
       tier: b.tier || (b.kind === "player_needs_squad" ? prof.tier : ""),
       mic: b.mic,
       womenOnly: b.womenOnly,
+      room: roomId,
       note: b.note,
-      expiresAt: new Date(Date.now() + b.hours * HOUR),
+      expiresAt,
     });
     created(res, (await postDtos([post], p._id))[0]);
   });
@@ -380,6 +414,14 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
       }
       try {
         const jr = await JoinRequestModel.create({ post: post._id, from: p._id, to: post.author, squad, joiner, message: b.message });
+        const sq = await SquadModel.findById(squad).select("name tag");
+        const squadName = sq ? `[${sq.tag}] ${sq.name}` : "a squad";
+        await notify(post.author, {
+          type: "finder_request",
+          title: post.kind === "squad_needs_players" ? `${publicPlayerName(p)} wants to join ${squadName}` : `${publicPlayerName(p)} invited you to ${squadName}`,
+          body: b.message,
+          link: "/squad-finder?tab=mine",
+        });
         created(res, { id: jr.id, status: jr.status });
       } catch (e) {
         if ((e as { code?: number }).code === 11000) throw conflict("You already sent a request for this post.");
@@ -401,7 +443,7 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
       LfgPostModel.find({ _id: { $in: all.map((x) => x.post) } }),
       SquadModel.find({ _id: { $in: all.map((x) => x.squad) } }).select("name tag members"),
     ]);
-    const profiles = await GamerProfileModel.find({ player: { $in: ids } });
+    const [profiles, endorsements] = await Promise.all([GamerProfileModel.find({ player: { $in: ids } }), endorsementSummary(ids.map((x) => new Types.ObjectId(x)))]);
     const dto = (x: (typeof all)[number], other: Types.ObjectId) => {
       const post = posts.find((pp) => pp._id.equals(x.post));
       const sq = squads.find((s) => s._id.equals(x.squad));
@@ -416,7 +458,7 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
         /** "join": the requester wants to join your squad · "invite": a captain invites you to their squad. */
         type: post?.kind === "squad_needs_players" ? "join" : "invite",
         squad: sq ? { id: sq.id, name: sq.name, tag: sq.tag, members: sq.members.length } : undefined,
-        player: cardOf(players.find((pl) => pl._id.equals(other)), profiles.find((pr) => pr.player.equals(other) && pr.game === (post?.game ?? "bgmi"))),
+        player: cardOf(players.find((pl) => pl._id.equals(other)), profiles.find((pr) => pr.player.equals(other) && pr.game === (post?.game ?? "bgmi")), endorsements.get(String(other))),
       };
     };
     ok(res, { incoming: incoming.map((x) => dto(x, x.from)), outgoing: outgoing.map((x) => dto(x, x.to)) });
@@ -457,12 +499,21 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
       await LfgPostModel.updateOne({ _id: post._id }, { $set: { status: "closed", closedReason: "filled" } });
       await expirePending(post._id);
     }
+    const squadName = `[${sq.tag}] ${sq.name}`;
+    await notify(jr.from, {
+      type: "finder_accepted",
+      title: post.kind === "squad_needs_players" ? `You're in! ${squadName} accepted your request` : `${publicPlayerName(req.player)} joined ${squadName}`,
+      body: "Open your account to see your squad's BGMI names and Character IDs.",
+      link: "/account",
+    });
+    await firstMatchBonus([jr.from, jr.to]);
     ok(res, { id: claimed.id, status: claimed.status, squad: { id: sq.id, name: sq.name, tag: sq.tag, members: sq.members.length } });
   });
 
   r.post("/requests/:id/decline", auth, async (req, res) => {
     const jr = await loadRequest(String(req.params.id), "to", me(req));
-    await JoinRequestModel.updateOne({ _id: jr._id, status: "pending" }, { $set: { status: "declined", answeredAt: new Date() } });
+    const done = await JoinRequestModel.updateOne({ _id: jr._id, status: "pending" }, { $set: { status: "declined", answeredAt: new Date() } });
+    if (done.modifiedCount) await notify(jr.from, { type: "finder_declined", title: "A request wasn't accepted this time", body: "Keep looking — new posts go up all the time.", link: "/squad-finder" });
     ok(res, { id: jr.id, status: "declined" });
   });
   r.post("/requests/:id/cancel", auth, async (req, res) => {
@@ -470,6 +521,60 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
     await JoinRequestModel.updateOne({ _id: jr._id, status: "pending" }, { $set: { status: "cancelled", answeredAt: new Date() } });
     ok(res, { id: jr.id, status: "cancelled" });
   });
+
+  // Teammates & endorsements
+  r.get("/teammates", auth, validate({ query: z.object({ game: z.enum(FINDER_GAME_KEYS).default("bgmi") }) }), async (req, res) => {
+    const { game } = v<{ game: string }>(req.valid.query);
+    const mates = await squadMates(me(req));
+    const ids = mates.map((m) => m.player);
+    const [players, profiles, mine, counts] = await Promise.all([
+      PlayerModel.find({ _id: { $in: ids }, status: "active" }),
+      GamerProfileModel.find({ player: { $in: ids }, game }),
+      EndorsementModel.find({ from: me(req), to: { $in: ids }, game }),
+      endorsementSummary(ids, game),
+    ]);
+    ok(
+      res,
+      mates
+        .filter((m) => players.some((p) => p._id.equals(m.player)))
+        .map((m) => ({
+          player: cardOf(players.find((p) => p._id.equals(m.player)), profiles.find((x) => x.player.equals(m.player)), counts.get(String(m.player))),
+          squads: m.squads,
+          myTags: mine.find((e) => e.to.equals(m.player))?.tags ?? [],
+        })),
+    );
+  });
+
+  const endorseSchema = z.object({
+    game: z.enum(FINDER_GAME_KEYS).default("bgmi"),
+    tags: subset(keysOf(ENDORSEMENT_TAGS), MAX_ENDORSEMENT_TAGS),
+  });
+  r.put(
+    "/endorsements/:playerId",
+    auth,
+    rateLimit(redis, { name: "finder-endorse", points: 30, durationSec: 24 * 3600, key: (req) => req.playerSession!.playerId }),
+    validate({ body: endorseSchema }),
+    async (req, res) => {
+      const { game, tags } = v<z.infer<typeof endorseSchema>>(req.valid.body);
+      const id = String(req.params.playerId);
+      if (!Types.ObjectId.isValid(id)) throw notFound();
+      const target = new Types.ObjectId(id);
+      if (target.equals(me(req))) throw badRequest("You can't endorse yourself.");
+      if (!(await PlayerModel.exists({ _id: target, status: "active" }))) throw notFound("Player not found.");
+      if (!(await areSquadMates(me(req), target))) throw forbidden("You can only endorse players in your squads.");
+      if (await isBlockedEitherWay(me(req), target)) throw forbidden("You can't endorse this player.");
+      if (!tags.length) {
+        await EndorsementModel.deleteOne({ from: me(req), to: target, game });
+        return ok(res, { tags: [] });
+      }
+      const before = await EndorsementModel.findOneAndUpdate({ from: me(req), to: target, game }, { $set: { tags } }, { upsert: true, new: false });
+      if (!before) {
+        const labels = tags.map((t) => ENDORSEMENT_TAGS.find((x) => x.key === t)?.label ?? t).join(", ");
+        await notify(target, { type: "finder_endorsed", title: `${publicPlayerName(req.player)} endorsed you`, body: labels, link: "/squad-finder?tab=card" });
+      }
+      ok(res, { tags });
+    },
+  );
 
   // Block & report
   r.get("/blocks", auth, async (req, res) => {
@@ -495,14 +600,21 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
     noContent(res);
   });
 
-  const reportSchema = z.object({ playerId: objectId, postId: objectId.optional(), reason: z.enum(REPORT_REASONS), details: z.string().trim().max(500).default(""), block: z.boolean().default(false) });
+  const reportSchema = z.object({ playerId: objectId, postId: objectId.optional(), messageId: objectId.optional(), reason: z.enum(REPORT_REASONS), details: z.string().trim().max(500).default(""), block: z.boolean().default(false) });
   r.post("/reports", auth, rateLimit(redis, { name: "finder-report", points: 10, durationSec: 24 * 3600, key: (req) => req.playerSession!.playerId }), validate({ body: reportSchema }), async (req, res) => {
     const b = v<z.infer<typeof reportSchema>>(req.valid.body);
     const target = new Types.ObjectId(b.playerId);
     if (target.equals(me(req))) throw badRequest("You can't report yourself.");
     if (!(await PlayerModel.exists({ _id: target }))) throw notFound("Player not found.");
     if (await PlayerReportModel.exists({ reporter: me(req), target, status: "open" })) throw conflict("You've already reported this player. Our team will review it.");
-    await PlayerReportModel.create({ reporter: me(req), target, post: b.postId, reason: b.reason, details: b.details });
+    let messageText = "";
+    if (b.messageId) {
+      // Only a message the target wrote in a squad the reporter is in.
+      const m = await SquadMessageModel.findOne({ _id: b.messageId, author: target });
+      if (!m || !(await SquadModel.exists({ _id: m.squad, "members.player": me(req) }))) throw notFound("Message not found.");
+      messageText = m.text;
+    }
+    await PlayerReportModel.create({ reporter: me(req), target, post: b.postId, message: b.messageId, messageText, reason: b.reason, details: b.details });
     if (b.block) await PlayerBlockModel.updateOne({ blocker: me(req), blocked: target }, { $setOnInsert: { blocker: me(req), blocked: target } }, { upsert: true });
     // Several different players reporting someone hides their posts until an admin looks.
     const reporters = await PlayerReportModel.distinct("reporter", { target, status: "open" });
@@ -530,6 +642,8 @@ function pickProfile(p: Profile) {
     about: p.about,
     gender: p.gender,
     showGenderBadge: p.showGenderBadge,
+    verifiedTier: p.verifiedTier ?? "",
+    tierVerified: Boolean(p.verifiedTier && p.verifiedTier === p.tier),
   };
 }
 
@@ -565,6 +679,7 @@ export function finderAdminRoutes(store: PlayerSessionStore): Router {
           target: brief(players.find((p) => p._id.equals(x.target))),
           targetReportCount: counts.find((c) => c._id.equals(x.target))?.n ?? 0,
           post: post && { id: post.id, kind: post.kind, note: post.note, womenOnly: post.womenOnly, status: post.status },
+          message: x.message ? { id: String(x.message), text: x.messageText } : undefined,
         };
       }),
       buildMeta(q, total),
@@ -594,6 +709,8 @@ export function finderAdminRoutes(store: PlayerSessionStore): Router {
       if (p) await store.destroyAll(p.id);
       await finderCleanupForPlayer(target, { erase: false, reason: "player_banned" });
     }
+    // Any action other than dismiss takes a reported chat message down.
+    if (b.action !== "dismiss" && rep.message) await SquadMessageModel.updateOne({ _id: rep.message }, { $set: { removedAt: new Date(), removedBy: req.session!.adminId } });
     const status = b.action === "dismiss" ? "dismissed" : "actioned";
     // A ban or post removal settles every open report against the player.
     const scope = b.action === "ban" || b.action === "remove_posts" ? { target, status: "open" as const } : { _id: rep._id };
@@ -642,13 +759,16 @@ export function finderAdminRoutes(store: PlayerSessionStore): Router {
 
   r.get("/stats", requireAuth(), requirePermission("player:read"), async (_req, res) => {
     const since = new Date(Date.now() - 7 * 24 * HOUR);
-    const [openPosts, cards, accepted7d, openReports] = await Promise.all([
+    const [openPosts, cards, accepted7d, openReports, endorsements7d, bonus, pendingVerifications] = await Promise.all([
       LfgPostModel.countDocuments(openFilter()),
       GamerProfileModel.countDocuments(),
       JoinRequestModel.countDocuments({ status: "accepted", answeredAt: { $gte: since } }),
       PlayerReportModel.countDocuments({ status: "open" }),
+      EndorsementModel.countDocuments({ createdAt: { $gte: since } }),
+      CoinTxModel.aggregate<{ total: number }>([{ $match: { reason: "finder_bonus", createdAt: { $gte: since } } }, { $group: { _id: null, total: { $sum: "$amount" } } }]),
+      TierVerificationModel.countDocuments({ status: "pending" }),
     ]);
-    ok(res, { openPosts, playerCards: cards, playersMatched7d: accepted7d, openReports });
+    ok(res, { openPosts, playerCards: cards, playersMatched7d: accepted7d, openReports, endorsements7d, bonusCoins7d: bonus[0]?.total ?? 0, pendingVerifications });
   });
   return r;
 }

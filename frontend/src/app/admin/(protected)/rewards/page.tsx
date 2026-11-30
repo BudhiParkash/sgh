@@ -14,7 +14,7 @@ import { useAdmin } from "@/lib/admin/context";
 import { useToast } from "@/lib/admin/toast";
 
 interface Reward { id: string; title: string; description: string; kind: "uc_voucher" | "royal_pass_voucher" | "other_voucher"; costCoins: number; stock: number | null; perPlayerPer30Days: number; active: boolean; sort: number }
-interface PlayConfig { spinOutcomes: { coins: number; weight: number }[]; streakBonuses: { day: number; coins: number }[]; redeemMinAccountAgeDays: number; redeemMonthlyCap: number }
+interface PlayConfig { spinOutcomes: { coins: number; weight: number }[]; streakBonuses: { day: number; coins: number }[]; redeemMinAccountAgeDays: number; redeemMonthlyCap: number; finderFirstMatchCoins: number; finderRoomCoins: number }
 const kindLabel = { uc_voucher: "UC voucher", royal_pass_voucher: "Royal Pass voucher", other_voucher: "Other voucher" };
 const empty: Omit<Reward, "id"> = { title: "", description: "", kind: "uc_voucher", costCoins: 500, stock: null, perPlayerPer30Days: 1, active: false, sort: 0 };
 
@@ -103,6 +103,9 @@ function PlaySettings() {
           <Button size="sm" variant="secondary" className="self-start" disabled={cfg.streakBonuses.length >= 6} onClick={() => upd((c) => (c.streakBonuses.push({ day: 5, coins: 20 }), c))}>Add bonus</Button>
           <Field id="min-age" label="Minimum account age to redeem (days)">{(a) => <Input {...a} type="number" min={0} max={90} value={cfg.redeemMinAccountAgeDays} onChange={(e) => upd((c) => ((c.redeemMinAccountAgeDays = Number(e.target.value)), c))} />}</Field>
           <Field id="cap" label="Max redemptions per player per month">{(a) => <Input {...a} type="number" min={1} max={30} value={cfg.redeemMonthlyCap} onChange={(e) => upd((c) => ((c.redeemMonthlyCap = Number(e.target.value)), c))} />}</Field>
+          <h3 className="mt-2 text-sm font-semibold">Squad Finder bonuses (0 = off)</h3>
+          <Field id="ff-first" label="First teammate found (once per player, both sides)">{(a) => <Input {...a} type="number" min={0} max={1000} value={cfg.finderFirstMatchCoins ?? 25} onChange={(e) => upd((c) => ((c.finderFirstMatchCoins = Number(e.target.value)), c))} />}</Field>
+          <Field id="ff-room" label="Squad with a Squad Finder teammate plays a custom room (per player, per room)">{(a) => <Input {...a} type="number" min={0} max={1000} value={cfg.finderRoomCoins ?? 20} onChange={(e) => upd((c) => ((c.finderRoomCoins = Number(e.target.value)), c))} />}</Field>
         </div>
       </div>
       {can("settings:update") && (

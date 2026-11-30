@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Mic, MicOff, Sparkles } from "lucide-react";
+import { BadgeCheck, Mic, MicOff, Sparkles, ThumbsUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { publicFetch } from "@/lib/play/client";
 import type { FinderGame, FinderOption, FinderOptions, PlayerCardInfo } from "@/lib/play/types";
@@ -104,7 +104,13 @@ export function PlayerCardView({ card, opts, game = "bgmi", className }: { card:
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
           <span className="truncate">{card.name}</span>
           {card.genderBadge && <Badge tone="accent">{GENDER_BADGE[card.genderBadge] ?? card.genderBadge}</Badge>}
-          {card.tier && <Badge tone="info">{labelOf(g.tiers, card.tier)}</Badge>}
+          {card.tier && (
+            <Badge tone={card.tierVerified ? "success" : "info"} title={card.tierVerified ? "Tier checked by our team from a screenshot" : "Self-reported tier"}>
+              {card.tierVerified && <BadgeCheck className="mr-1 size-3.5" aria-hidden="true" />}
+              {labelOf(g.tiers, card.tier)}
+              {card.tierVerified && <span className="sr-only"> (verified)</span>}
+            </Badge>
+          )}
           <span className="text-muted" title={card.mic ? "Uses a mic" : "No mic"}>
             {card.mic ? <Mic className="size-4" aria-label="Uses a mic" /> : <MicOff className="size-4" aria-label="No mic" />}
           </span>
@@ -113,8 +119,25 @@ export function PlayerCardView({ card, opts, game = "bgmi", className }: { card:
           {[labelsOf(g.roles, card.roles).join(", "), card.playStyle && labelOf(g.playStyles, card.playStyle), labelsOf(opts.languages, card.languages).join(" / ")].filter(Boolean).join(" · ") || "No card details yet"}
         </p>
         {card.about && <p className="mt-1 text-sm break-words"><Sparkles className="mr-1 inline size-3.5 text-accent" aria-hidden="true" />{card.about}</p>}
+        <EndorsementBadges list={card.endorsements} opts={opts} className="mt-2" />
       </div>
     </div>
+  );
+}
+
+/** "Clutch player ×3" chips from teammates' endorsements. */
+export function EndorsementBadges({ list, opts, className }: { list?: { tag: string; count: number }[]; opts: FinderOptions; className?: string }) {
+  if (!list?.length) return null;
+  return (
+    <ul className={cn("flex flex-wrap gap-1.5", className)} aria-label="Endorsed by teammates for">
+      {list.map((e) => (
+        <li key={e.tag} className="flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-xs text-success">
+          <ThumbsUp className="size-3" aria-hidden="true" />
+          {labelOf(opts.endorsements ?? [], e.tag)}
+          <span className="font-semibold">×{e.count}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -15,7 +15,7 @@ import { SpinWheel, useWheel } from "./spin-wheel";
 
 interface Redemption { id: string; rewardTitle: string; cost: number; status: "pending" | "fulfilled" | "rejected"; code?: string; note?: string; createdAt: string }
 interface Tx { amount: number; reason: string; note: string; balanceAfter?: number; at: string }
-const reasonLabel: Record<string, string> = { spin: "Daily spin", streak_bonus: "Streak bonus", room_prize: "Custom room prize", redeem: "Redeemed", redeem_refund: "Refund", admin_adjust: "Adjustment" };
+const reasonLabel: Record<string, string> = { spin: "Daily spin", streak_bonus: "Streak bonus", room_prize: "Custom room prize", redeem: "Redeemed", redeem_refund: "Refund", admin_adjust: "Adjustment", finder_bonus: "Squad Finder bonus" };
 
 function Countdown({ to }: { to: string }) {
   const [now, setNow] = useState(() => Date.now());

@@ -11,6 +11,8 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import { v, validate } from "../../middleware/validate.js";
 import { toMediaRef } from "../media/media.service.js";
 import { finderCleanupForPlayer, finderPlayerRoutes } from "./finder.routes.js";
+import { finderPhase3PlayerRoutes } from "./finder.phase3.js";
+import { notificationRoutes } from "./notifications.js";
 import { currentStreak, dailyStatus, debit, playConfig, spin } from "./coins.service.js";
 import {
   clearPlayerCookie,
@@ -161,6 +163,8 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
 
   r.use(playerCsrf);
   r.use("/finder", finderPlayerRoutes(redis, auth));
+  r.use("/finder", finderPhase3PlayerRoutes(redis, auth));
+  r.use("/notifications", notificationRoutes(auth));
   r.post("/auth/logout", async (req, res) => {
     if (req.playerSessionId) await store.destroy(req.playerSessionId, req.playerSession?.playerId);
     clearPlayerCookie(res);

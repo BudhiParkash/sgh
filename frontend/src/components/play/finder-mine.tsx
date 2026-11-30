@@ -10,13 +10,31 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Select, Textarea } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/states";
 import { errorText, playerFetch } from "@/lib/play/client";
-import type { FinderOptions, GamerProfile, JoinRequest, LfgPost, PostKind, Squad } from "@/lib/play/types";
+import { formatDateTime } from "@/lib/format";
+import { MODE_LABEL, type FinderOptions, type GamerProfile, type JoinRequest, type LfgPost, type PostKind, type RoomMode, type Squad } from "@/lib/play/types";
 import { PostCard, ReportDialog } from "./finder-board";
 import { ago, ChipGroup, gameOf, PlayerCardView } from "./finder-shared";
 
 const STATUS_TONE = { pending: "info", accepted: "success", declined: "warning", cancelled: "neutral", expired: "neutral" } as const;
 
-export function NewPostDialog({ open, onOpenChange, opts, profile, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; opts: FinderOptions; profile: GamerProfile; onCreated: () => void }) {
+export type RoomContext = { slug: string; title: string; mode: RoomMode; perspective: string; registrationClosesAt: string };
+
+export function NewPostDialog({
+  open,
+  onOpenChange,
+  opts,
+  profile,
+  onCreated,
+  room,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  opts: FinderOptions;
+  profile: GamerProfile;
+  onCreated: () => void;
+  /** Pre-fills the post for a custom room (it expires when the room's registration closes). */
+  room?: RoomContext | null;
+}) {
   const g = gameOf(opts);
   const [kind, setKind] = useState<PostKind>("player_needs_squad");
   const [squads, setSquads] = useState<Squad[]>([]);
@@ -34,6 +52,18 @@ export function NewPostDialog({ open, onOpenChange, opts, profile, onCreated }: 
   const [hours, setHours] = useState(24);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [forRoom, setForRoom] = useState(Boolean(room));
+  const [roomSlug, setRoomSlug] = useState<string | undefined>(undefined);
+  // Opening the dialog for a (different) room re-applies the room's settings.
+  if (room?.slug !== roomSlug) {
+    setRoomSlug(room?.slug);
+    setForRoom(Boolean(room));
+    if (room) {
+      setModes(["custom"]);
+      if (room.perspective) setPerspective(room.perspective);
+    }
+  }
+  const linkRoom = Boolean(room && forRoom);
 
   useEffect(() => {
     if (!open) return;
@@ -61,7 +91,7 @@ export function NewPostDialog({ open, onOpenChange, opts, profile, onCreated }: 
             try {
               await playerFetch("/finder/posts", {
                 method: "POST",
-                body: { game: "bgmi", kind, ...(squadKind && { squadId, needCount: Math.min(needCount, space) }), roles, modes, perspective, languages, playTimes, tier, mic, womenOnly, note, hours },
+                body: { game: "bgmi", kind, ...(squadKind && { squadId, needCount: Math.min(needCount, space) }), ...(linkRoom && { roomSlug: room!.slug }), roles, modes, perspective, languages, playTimes, tier, mic, womenOnly, note, hours },
               });
               setNote("");
               onCreated();
@@ -72,6 +102,14 @@ export function NewPostDialog({ open, onOpenChange, opts, profile, onCreated }: 
             }
           }}
         >
+          {room && (
+            <label className="flex items-start gap-3 rounded-md border border-accent/50 bg-accent/10 p-3 text-sm">
+              <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" checked={forRoom} onChange={(e) => setForRoom(e.target.checked)} />
+              <span>
+                For the custom room <strong>{room.title}</strong> ({MODE_LABEL[room.mode]}). The post comes down when registration closes ({formatDateTime(room.registrationClosesAt)} IST).
+              </span>
+            </label>
+          )}
           <fieldset className="grid grid-cols-2 gap-2">
             <legend className="mb-2 text-sm font-medium">I am…</legend>
             {([["player_needs_squad", "Looking for a squad"], ["squad_needs_players", "A squad that needs players"]] as const).map(([k, l]) => (
@@ -172,10 +210,26 @@ function RequestRow({ r, opts, incoming, onAct, onReport }: { r: JoinRequest; op
   );
 }
 
-export function FinderMine({ opts, profile, onCount }: { opts: FinderOptions; profile: GamerProfile; onCount: (n: number) => void }) {
+export function FinderMine({
+  opts,
+  profile,
+  onCount,
+  room,
+  openNew,
+  onOpenNewChange,
+}: {
+  opts: FinderOptions;
+  profile: GamerProfile;
+  onCount: (n: number) => void;
+  room?: RoomContext | null;
+  /** The new-post dialog is controlled by the parent so the board's "Post for this room" can open it. */
+  openNew: boolean;
+  onOpenNewChange: (o: boolean) => void;
+}) {
   const [posts, setPosts] = useState<LfgPost[]>([]);
   const [reqs, setReqs] = useState<{ incoming: JoinRequest[]; outgoing: JoinRequest[] }>({ incoming: [], outgoing: [] });
-  const [open, setOpen] = useState(false);
+  const open = openNew;
+  const setOpen = onOpenNewChange;
   const [msg, setMsg] = useState<string | null>(null);
   const [reportFor, setReportFor] = useState<{ playerId: string; name: string } | null>(null);
 
@@ -246,7 +300,7 @@ export function FinderMine({ opts, profile, onCount }: { opts: FinderOptions; pr
         )}
       </section>
 
-      <NewPostDialog open={open} onOpenChange={setOpen} opts={opts} profile={profile} onCreated={() => { setOpen(false); setMsg("Posted! It's now on the board."); void load(); }} />
+      <NewPostDialog open={open} onOpenChange={setOpen} opts={opts} profile={profile} room={room} onCreated={() => { setOpen(false); setMsg("Posted! It's now on the board."); void load(); }} />
       <ReportDialog target={reportFor} opts={opts} onClose={() => setReportFor(null)} onDone={() => { setReportFor(null); setMsg("Thanks — our team will review it."); void load(); }} />
     </div>
   );

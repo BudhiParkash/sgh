@@ -148,7 +148,7 @@ const coinTxSchema = new Schema(
   {
     player: { type: Types.ObjectId, ref: "Player", required: true },
     amount: { type: Number, required: true },
-    reason: { type: String, enum: ["spin", "streak_bonus", "room_prize", "redeem", "redeem_refund", "admin_adjust"], required: true },
+    reason: { type: String, enum: ["spin", "streak_bonus", "room_prize", "redeem", "redeem_refund", "admin_adjust", "finder_bonus"], required: true },
     /** Idempotency key: the same credit/debit can never be applied twice. */
     refKey: { type: String, required: true, unique: true },
     note: { type: String, default: "", maxlength: 300 },

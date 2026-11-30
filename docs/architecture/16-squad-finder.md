@@ -1,6 +1,6 @@
 # 16 — Squad Finder (find teammates)
 
-Players without a squad find teammates, and squads fill open spots. A match ends in the **existing** squad system (`SquadModel`), so custom rooms work unchanged. Phase 1 is built; phases 2–3 are planned.
+Players without a squad find teammates, and squads fill open spots. A match ends in the **existing** squad system (`SquadModel`), so custom rooms work unchanged. Phases 1–3 are built.
 
 Page: `/squad-finder` (public board, sign-in to act). Admin: `/admin/squad-finder`.
 
@@ -13,6 +13,8 @@ Page: `/squad-finder` (public board, sign-in to act). Admin: `/admin/squad-finde
 | Join request | One shape for both directions: player → squad post ("join"), or captain → player post ("invite"). `joiner` is who enters `squad` on accept. | `joinrequests` |
 | Block | Hides posts both ways, refuses requests, cancels pending ones. | `playerblocks` |
 | Report | Harassment, fake profile, spam, cheating, under 18, other. | `playerreports` |
+| Endorsement | Phase 2. One row per giver → teammate per game, up to 3 tags (`ENDORSEMENT_TAGS`). Only current squad-mates; editable; empty tags delete it. Counts only givers whose account is active. | `endorsements` |
+| Notification | Phase 2. On-site bell for players (request received / accepted / declined, endorsed, bonus coins). Auto-deleted after 60 days. Generic (`notify()` in `notifications.ts`). | `playernotifications` |
 
 ## Flow
 
@@ -21,6 +23,16 @@ Page: `/squad-finder` (public board, sign-in to act). Admin: `/admin/squad-finde
 3. Sends a request (optional 150-char message). The receiver sees the sender's Player Card.
 4. Accept → the joiner is pushed into the squad atomically (same limits as invite codes: 5 members, 3 squads per player). The post closes when filled; other pending requests expire.
 5. Squad members see each other's BGMI name and Character ID in `/account` and add each other in BGMI.
+
+## Phase 2
+
+- **Room posts:** a post can link a custom room (`roomSlug`): squad/duo rooms only, registration not closed; the post expires when registration closes. The room page has "Find teammates for this room" → `/squad-finder?room=<slug>` (board filtered to the room + "Post for this room").
+- **Bonus SGC** (Rewards admin → rules; `play.finderFirstMatchCoins` default 25, `play.finderRoomCoins` default 20; 0 = off; coin reason `finder_bonus`, idempotent ref keys):
+  - first Squad Finder match: once per player, both sides of the accepted request (`finder:first:<player>`);
+  - room played: when a room completes, every player of a confirmed squad entry that played ≥1 match and contains a player who joined that squad via an accepted request in the last 60 days (`finder:room:<room>:<player>`).
+- **Endorsements & teammates tab:** `GET /teammates`, `PUT /endorsements/:playerId {tags}` (30/day). Top 3 tags show on Player Cards (`endorsements`, `endorsementTotal`).
+- **Notifications:** `GET /api/v1/player/notifications`, `GET /notifications/count` (polled every 60 s while visible), `POST /notifications/read {ids?}`. Links: `/squad-finder?tab=mine|card|teammates`.
+- Account deletion erases endorsements (given and received) and notifications.
 
 ## Safety rules (enforced in the API)
 
@@ -45,7 +57,15 @@ Admin (`/api/v1/admin/squad-finder`): `GET /reports?status`, `POST /reports/:id/
 
 Add an entry to `FINDER_GAMES` in `backend/src/modules/play/finder.config.ts` (roles, modes, maps, tiers, squad size). No migration and no frontend change; the site reads `/squad-finder/options`. (Squads themselves are game-agnostic today.)
 
-## Next phases
+## Phase 3
 
-- **Phase 2:** endorsements after playing together ("Good comms", "Clutch", "Friendly", "Reliable") shown as badges; SGC coin rewards (first squad formed, full squad plays a room; amounts in Settings → Play); "Find teammates for this room" on room pages pre-filling a post; on-site notifications for new requests.
-- **Phase 3:** Quick Match queue (answer 4 questions → auto-grouped into a squad of 4); squad chat with the same contact filter; tier verification by screenshot.
+Code: `backend/src/modules/play/finder.phase3.ts` (player routes under `/api/v1/player/finder`, admin routes under `/api/v1/admin/squad-finder`).
+
+- **Quick Match** (`quickmatchtickets`): `GET|POST|DELETE /quick`. One waiting ticket per player (15/30/60 min). A squad of `squadSize` (4) forms from tickets with the same game, mode and women-only flag, at least one language shared by everyone, the same perspective (or "any"), no blocks between any two players, and nobody already in 3 squads. Tickets are claimed with conditional updates (no double use under concurrency); polling `GET /quick` retries matching. The longest-waiting player captains the new squad ("Quick Squad XXXX", tag QM). Notification `quick_match_found`.
+- **Squad chat** (`squadmessages`): `GET /squads/:id/messages?after=`, `POST /squads/:id/messages` (members only, 300 chars, 20/min, contact filter). Blocked authors are hidden both ways. Messages are deleted after 30 days (TTL). Players report a message via `POST /reports {messageId}`; the text is snapshotted on the report, and any admin action other than Dismiss removes the message.
+- **Tier verification** (`tierverifications`): `GET|POST|DELETE /tier-verification` (multipart `screenshot` + `tier`; JPEG/PNG/WebP ≤ 5 MB; re-encoded to WebP, which strips EXIF; max 3 per 30 days). The image is stored **inside the request document** (`select: false`), never in public media storage, and is erased on approve, reject or cancel. Admin: `GET /verifications?status`, `GET /verifications/:id/image` (data URL, pending only), `POST /verifications/:id/decide {decision, tier?, note}` (audited; reject needs a note). Approval sets `verifiedTier` and `tier` on the card; the "Verified" badge shows while `tier === verifiedTier`.
+- Ban: leaves the queue and cancels pending screenshots. Account deletion: also erases chat messages, screenshots and tickets.
+
+## Ideas for later
+
+- Chat unread counts / notifications, voice-channel links via an allow-list, more games in `FINDER_GAMES`.
