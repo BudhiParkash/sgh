@@ -149,6 +149,7 @@ describe("MCP CMS operator (AI agent publisher)", () => {
     // ── capabilities, checks, unpublish/publish with status + URL ──
     const caps = dataOf(await call("get_overview")).capabilities;
     expect(caps.article).toMatchObject({ read: true, create: true, update: true, submit: true, approve: true, publish: true, unpublish: true, archive: true, editOthersArticles: true, delete: false });
+    expect(dataOf(await call("get_overview")).media).toEqual({ read: true, upload: true });
     expect(caps.tournament).toMatchObject({ publish: true, verify: false });
     expect(dataOf(await call("get_publish_checks", { type: "article", id }))).toMatchObject({ canPublish: true, blocking: [] });
     expect(dataOf(await call("content_action", { type: "article", id, action: "unpublish" })).workflow.status).toBe("draft");

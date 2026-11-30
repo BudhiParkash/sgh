@@ -285,7 +285,7 @@ export function buildMcpServer(api: AdminApiClient): McpServer {
       return success("Overview", {
         dashboard: dash.data,
         capabilities,
-        media: { read: has("media:read"), upload: has("media:upload") },
+        media: { read: has("media:read"), upload: has("media:create") },
         seo: { audit: has("seo:read"), checkLinks: has("seo:read") },
         myPermissions: perms,
       });
