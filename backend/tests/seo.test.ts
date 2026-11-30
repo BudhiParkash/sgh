@@ -52,6 +52,7 @@ describe("sitemaps & SEO audit", () => {
     await createAdmin("super_admin", "root@test.local");
     const root = await signInWith2fa(app, "root@test.local");
     const audit = await root.agent.get(`${A}/seo/overview`).set("X-Forwarded-For", root.ip);
+    expect(audit.status, JSON.stringify(audit.body)).toBe(200);
     const types = audit.body.data.issues.map((i: { type: string }) => i.type);
     expect(types).toEqual(expect.arrayContaining(["duplicate-title", "broken-link", "thin", "noindex", "missing-description"]));
     expect(audit.body.data.counts.error).toBeGreaterThanOrEqual(3);

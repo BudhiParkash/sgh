@@ -47,6 +47,8 @@ const tournamentSchema = new Schema(
       verifiedBy: { type: Types.ObjectId, ref: "Admin" },
       notes: { type: String, maxlength: 600 },
       confidence: { type: String, enum: ["low", "medium", "high"] },
+      /** The official source checked (one of the tournament's official sources). */
+      sourceUrl: { type: String, maxlength: 2000 },
     },
     sources: { type: [sourceSchema], default: [] },
     isFeatured: { type: Boolean, default: false },

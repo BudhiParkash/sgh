@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { MIN_INDEXABLE_WORDS } from "@sgh/shared";
 import { env, isTest } from "../../config/env.js";
 import { logger } from "../../config/logger.js";
@@ -7,10 +8,11 @@ import { publicFilter } from "../../lib/content/fields.js";
 import { notFound } from "../../lib/errors.js";
 import { ok } from "../../lib/respond.js";
 import { requireAuth, requirePermission } from "../../middleware/auth.js";
+import { v, validate } from "../../middleware/validate.js";
+import { SiteRoutes } from "./link-check.js";
 import { ArticleModel } from "../articles/article.model.js";
 import { CategoryModel } from "../categories/category.model.js";
 import { LegalPageModel } from "../legal/legal.model.js";
-import { RedirectModel } from "../redirects/redirect.model.js";
 import { SensitivityConfigModel } from "../sensitivity/config.model.js";
 import { DeviceModel } from "../sensitivity/device.model.js";
 import { WeaponModel } from "../sensitivity/weapon.model.js";
@@ -97,9 +99,23 @@ export function seoPublicRoutes(cache: Cache): Router {
   return r;
 }
 
-/** Admin SEO audit: real issues found in published content. */
+/** Admin SEO audit: real issues found in published content. Always computed fresh (never cached). */
 export function seoAdminRoutes(): Router {
   const r = Router();
+  type Issue = {
+    severity: "error" | "warning" | "info";
+    type: string;
+    entity: string;
+    id: string;
+    slug?: string;
+    title: string;
+    adminPath: string;
+    message: string;
+    targetUrl?: string;
+    reason?: string;
+    suggestedFix?: string;
+  };
+
   r.get("/overview", requireAuth(), requirePermission("seo:read"), async (_req, res) => {
     const sets: [string, any, (d: any) => string, string][] = [
       ["article", ArticleModel, (d) => d.title, "articles"],
@@ -108,38 +124,81 @@ export function seoAdminRoutes(): Router {
       ["device", DeviceModel, (d) => `${d.brand} ${d.model}`, "devices"],
       ["weapon", WeaponModel, (d) => d.name, "weapons"],
     ];
-    const issues: { severity: "error" | "warning" | "info"; type: string; entity: string; id: string; title: string; adminPath: string; message: string }[] = [];
-    const titles = new Map<string, string[]>();
+    const routes = await SiteRoutes.load();
+    const issues: Issue[] = [];
+    const titles = new Map<string, { entity: string; id: string; slug?: string; adminPath: string }[]>();
     for (const [entity, model, titleOf, adminKey] of sets) {
-      const docs = await model.find(publicFilter()).select("slug title name brand model seo explanationWords content.wordCount content.internalLinks").lean();
+      const hasImage = entity === "article" || entity === "tournament";
+      const query = model.find(publicFilter()).select(`slug title name brand model seo explanationWords content.wordCount content.internalLinks${hasImage ? " featuredImage" : ""}`);
+      if (hasImage) query.populate("featuredImage", "alt");
+      const docs = await query.lean();
       for (const d of docs as any[]) {
         const t = (d.seo?.title || titleOf(d)).trim().toLowerCase();
-        titles.set(t, [...(titles.get(t) ?? []), `${entity}:${d._id}`]);
-        const base = { entity, id: String(d._id), title: titleOf(d), adminPath: `/admin/${adminKey}/${d._id}` };
+        const base = { entity, id: String(d._id), slug: d.slug, title: titleOf(d), adminPath: `/admin/${adminKey}/${d._id}` };
+        titles.set(t, [...(titles.get(t) ?? []), base]);
         if (!d.seo?.description) issues.push({ ...base, severity: "warning", type: "missing-description", message: "No meta description — search engines will pick text themselves." });
+        else if (d.seo.description.length < 70) issues.push({ ...base, severity: "info", type: "short-description", message: `Meta description is only ${d.seo.description.length} characters (aim for 120–160).` });
+        if (d.seo?.title && d.seo.title.length > 60) issues.push({ ...base, severity: "info", type: "long-title", message: `SEO title is ${d.seo.title.length}/60 characters and may be cut off.` });
         if (d.seo?.robots?.index === false) issues.push({ ...base, severity: "info", type: "noindex", message: "Published but set to noindex." });
+        if (d.seo?.canonicalUrl) {
+          const c = routes.check(d.seo.canonicalUrl);
+          const own = /^https:\/\/(www\.)?shivanshigaming\.com/.test(d.seo.canonicalUrl);
+          if (!own) issues.push({ ...base, severity: "warning", type: "external-canonical", targetUrl: d.seo.canonicalUrl, message: "Canonical URL points to another site, so this page won't rank. Clear it unless that is intended." });
+          else if (!c.ok) issues.push({ ...base, severity: "error", type: "broken-canonical", targetUrl: d.seo.canonicalUrl, reason: c.reason, suggestedFix: c.suggestedFix, message: `Canonical URL is not a live page: ${c.message}` });
+        }
+        if (hasImage) {
+          if (!d.featuredImage) issues.push({ ...base, severity: "warning", type: "missing-featured-image", message: "No featured image (social shares and listings use a default graphic)." });
+          else if (!d.featuredImage.alt?.trim()) issues.push({ ...base, severity: "warning", type: "missing-alt-text", message: "Featured image has no alt text." });
+        }
         if (entity === "sensitivity" && (d.explanationWords ?? 0) < MIN_INDEXABLE_WORDS) issues.push({ ...base, severity: "warning", type: "thin", message: `Explanation has ${d.explanationWords ?? 0} words (< ${MIN_INDEXABLE_WORDS}) — page is noindex.` });
         if (entity === "article" && !(d.content?.internalLinks?.length)) issues.push({ ...base, severity: "info", type: "no-internal-links", message: "No internal links to related pages." });
+        if (entity === "article") {
+          for (const href of d.content?.internalLinks ?? []) {
+            const c = routes.check(href);
+            if (c.ok && !c.reason) continue;
+            issues.push({
+              ...base,
+              severity: c.ok ? "info" : "error",
+              type: c.ok ? "redirected-link" : "broken-link",
+              targetUrl: href,
+              reason: c.reason,
+              ...(c.suggestedFix && { suggestedFix: c.suggestedFix }),
+              message: `Links to ${c.path}: ${c.message}`,
+            });
+          }
+        }
       }
     }
-    for (const [t, ids] of titles) if (ids.length > 1) for (const ref of ids) { const [entity, id] = ref.split(":"); issues.push({ severity: "error", type: "duplicate-title", entity: entity!, id: id!, title: t, adminPath: `/admin/${entity === "sensitivity" ? "sensitivity" : `${entity}s`}/${id}`, message: `Title is used by ${ids.length} pages.` }); }
+    for (const [t, refs] of titles) if (refs.length > 1) for (const ref of refs) issues.push({ ...ref, severity: "error", type: "duplicate-title", title: t, message: `Title is used by ${refs.length} pages.` });
 
-    // Broken internal links in articles (target slug not published)
-    const known = new Set<string>(["/", "/tournaments", "/sensitivity", "/news", "/guides", "/about", "/contact", "/report", "/saved", "/sensitivity/devices", "/sensitivity/guns", "/sensitivity/codes", "/sensitivity/compare", "/tournaments/upcoming", "/tournaments/ongoing", "/tournaments/completed", "/tournaments/calendar", "/privacy-request"]);
-    for (const t of SITEMAP_TYPES) for (const e of await sitemapEntries(t)) known.add(e.path);
-    for (const c of await SensitivityConfigModel.find(publicFilter()).select("slug").lean()) known.add(`/sensitivity/${(c as any).slug}`);
-    const redirects = new Set((await RedirectModel.find().select("from").lean()).map((x) => x.from));
-    const articles = await ArticleModel.find(publicFilter()).select("title content.internalLinks").lean();
-    for (const a of articles as any[]) {
-      for (const link of a.content?.internalLinks ?? []) {
-        const path = link.split(/[?#]/)[0].replace(/\/$/, "") || "/";
-        if (path.startsWith("/go/") || known.has(path) || redirects.has(path)) continue;
-        issues.push({ severity: "error", type: "broken-link", entity: "article", id: String(a._id), title: a.title, adminPath: `/admin/articles/${a._id}`, message: `Links to ${path}, which isn't a published page.` });
-      }
-    }
     const order = { error: 0, warning: 1, info: 2 } as const;
     issues.sort((x, y) => order[x.severity] - order[y.severity]);
-    ok(res, { counts: { error: issues.filter((i) => i.severity === "error").length, warning: issues.filter((i) => i.severity === "warning").length, info: issues.filter((i) => i.severity === "info").length }, issues: issues.slice(0, 500), sitemaps: await Promise.all(SITEMAP_TYPES.map(async (t) => ({ type: t, count: (await sitemapEntries(t)).length }))) });
+    const count = (type: string) => issues.filter((i) => i.type === type).length;
+    ok(res, {
+      checkedAt: new Date().toISOString(),
+      counts: { error: issues.filter((i) => i.severity === "error").length, warning: issues.filter((i) => i.severity === "warning").length, info: issues.filter((i) => i.severity === "info").length },
+      summary: {
+        brokenLinks: count("broken-link"),
+        redirectedLinks: count("redirected-link"),
+        missingMetaDescriptions: count("missing-description"),
+        brokenCanonicalUrls: count("broken-canonical") + count("external-canonical"),
+        duplicateTitles: count("duplicate-title"),
+        missingFeaturedImages: count("missing-featured-image"),
+        missingAltText: count("missing-alt-text"),
+        noindexPages: count("noindex"),
+      },
+      issues: issues.slice(0, 500),
+      sitemaps: await Promise.all(SITEMAP_TYPES.map(async (t) => ({ type: t, count: (await sitemapEntries(t)).length }))),
+    });
+  });
+
+  /** Checks links (e.g. from a draft) against the live site's routes before saving. */
+  const linksSchema = z.object({ urls: z.array(z.string().trim().min(1).max(500)).min(1).max(200) });
+  r.post("/check-links", requireAuth(), requirePermission("seo:read"), validate({ body: linksSchema }), async (req, res) => {
+    const { urls } = v<z.infer<typeof linksSchema>>(req.valid.body);
+    const routes = await SiteRoutes.load();
+    const results = urls.map((u) => ({ url: u, ...routes.check(u) }));
+    ok(res, { results, broken: results.filter((x) => !x.ok).length });
   });
   return r;
 }

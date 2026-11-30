@@ -61,7 +61,7 @@ const populate = [{ path: "game", select: "key name" }, { path: "featuredImage" 
 
 export function tournamentAdminRoutes(cache: Cache): Router {
   const extra = Router();
-  const verifySchema = z.object({ notes: z.string().trim().min(5, "Describe what you checked").max(600), confidence: z.enum(["low", "medium", "high"]) });
+  const verifySchema = z.object({ notes: z.string().trim().min(5, "Describe what you checked").max(600), confidence: z.enum(["low", "medium", "high"]), sourceUrl: httpsUrlSchema.optional() });
 
   /** Records that someone checked the official sources (who, when, how confident). */
   extra.post("/:id/verify", requireAuth(), requirePermission("tournament:verify"), validate({ body: verifySchema }), async (req, res) => {
@@ -69,10 +69,14 @@ export function tournamentAdminRoutes(cache: Cache): Router {
     if (!t || t.deleted) throw notFound();
     if (!t.sources.some((s: { type: string }) => s.type === "official")) throw badRequest("Add at least one official source before recording a verification.");
     const body = v<z.infer<typeof verifySchema>>(req.valid.body);
-    t.verification = { lastVerifiedAt: new Date(), verifiedBy: req.session!.adminId as never, notes: body.notes, confidence: body.confidence };
+    // A verification must be against the organiser's own announcement — never a news site, tracker or search result.
+    if (body.sourceUrl && !t.sources.some((s: { type: string; url: string }) => s.type === "official" && s.url === body.sourceUrl) && t.officialSourceUrl !== body.sourceUrl) {
+      throw badRequest("sourceUrl must be one of this tournament's official sources.", [{ path: "sourceUrl", message: "Not an official source of this tournament" }]);
+    }
+    t.verification = { lastVerifiedAt: new Date(), verifiedBy: req.session!.adminId as never, notes: body.notes, confidence: body.confidence, sourceUrl: body.sourceUrl };
     t.updatedBy = req.session!.adminId as never;
     await t.save();
-    await audit(req, { action: "tournament.verify", entityType: "tournament", entityId: t.id, summary: `${body.confidence}: ${body.notes}` });
+    await audit(req, { action: "tournament.verify", entityType: "tournament", entityId: t.id, summary: `${body.confidence}: ${body.notes}${body.sourceUrl ? ` (${body.sourceUrl})` : ""}` });
     if (t.workflow?.status === "published") await Promise.all([revalidateTags(tags(t)), cache.invalidateTags(["tournaments", "home"])]);
     await t.populate(populate);
     const { _id, __v, ...rest } = t.toObject();

@@ -46,6 +46,14 @@ async function connect(token: string) {
   return client;
 }
 const textOf = (r: any) => (r.content as { text: string }[]).map((c) => c.text).join("\n");
+/** The `data` of a successful tool result (every tool returns {success, message, data, version}). */
+const dataOf = (r: any) => {
+  const body = JSON.parse(textOf(r));
+  expect(body.success, textOf(r)).toBe(true);
+  expect(r.structuredContent).toEqual(body);
+  return body.data;
+};
+const errOf = (r: any) => JSON.parse(textOf(r)).error as { code: string; message: string; httpStatus?: number; details: any };
 
 describe("AI agents & MCP", () => {
   it("permission ceiling strips people, settings, inbox and delete permissions", () => {
@@ -70,18 +78,19 @@ describe("AI agents & MCP", () => {
     const tools = (await client.listTools()).tools.map((t) => t.name);
     expect(tools).toEqual(expect.arrayContaining(["get_guidelines", "get_schema", "list_reference_data", "search_content", "create_content", "update_content", "content_action", "get_preview_link"]));
 
-    const schema = JSON.parse(textOf(await client.callTool({ name: "get_schema", arguments: { type: "tournament" } })));
+    const schema = dataOf(await client.callTool({ name: "get_schema", arguments: { type: "tournament" } }));
     expect(schema.schema.required).toEqual(expect.arrayContaining(["name", "game", "organiser", "officialSourceUrl"]));
     expect(schema.schema.properties.startDate.anyOf[0]).toMatchObject({ type: "string", format: "date-time" });
 
-    const games = JSON.parse(textOf(await client.callTool({ name: "list_reference_data", arguments: { kind: "games" } })));
+    const games = dataOf(await client.callTool({ name: "list_reference_data", arguments: { kind: "games" } }));
     const bgmi = games.find((g: any) => g.key === "bgmi");
     expect(bgmi.id).toBe(String((await GameModel.findOne({ key: "bgmi" }))!._id));
 
     // Validation errors come back as tool errors the model can act on.
     const bad = await client.callTool({ name: "create_content", arguments: { type: "tournament", data: { name: "X" } } });
     expect(bad.isError).toBe(true);
-    expect(textOf(bad)).toMatch(/Error 400/);
+    expect(errOf(bad)).toMatchObject({ code: "VALIDATION_ERROR", httpStatus: 400 });
+    expect(errOf(bad).details.fields.length).toBeGreaterThan(0);
 
     const made = await client.callTool({
       name: "create_content",
@@ -91,7 +100,7 @@ describe("AI agents & MCP", () => {
       },
     });
     expect(made.isError).toBeFalsy();
-    const id = JSON.parse(textOf(made)).created.id as string;
+    const id = dataOf(made).id as string;
     const doc = await TournamentModel.findById(id).lean();
     expect(doc!.workflow!.status).toBe("draft");
     expect(String(doc!.createdBy)).toBe(agentId);
@@ -100,15 +109,15 @@ describe("AI agents & MCP", () => {
     const upd = await client.callTool({ name: "update_content", arguments: { type: "tournament", id, data: { organiser: "Example Esports India" }, version: 0 } });
     expect(upd.isError).toBeFalsy();
     const stale = await client.callTool({ name: "update_content", arguments: { type: "tournament", id, data: { organiser: "Again" }, version: 0 } });
-    expect(textOf(stale)).toMatch(/Error 409/);
+    expect(errOf(stale).code).toBe("VERSION_CONFLICT");
 
     expect((await client.callTool({ name: "content_action", arguments: { type: "tournament", id, action: "submit", note: "Dates not announced yet" } })).isError).toBeFalsy();
     const pub = await client.callTool({ name: "content_action", arguments: { type: "tournament", id, action: "approve" } });
     expect(pub.isError).toBe(true);
-    expect(textOf(pub)).toMatch(/Error 403/);
+    expect(errOf(pub)).toMatchObject({ code: "PERMISSION_DENIED", httpStatus: 403 });
     expect((await TournamentModel.findById(id).lean())!.workflow!.status).toBe("review");
 
-    const preview = JSON.parse(textOf(await client.callTool({ name: "get_preview_link", arguments: { type: "tournament", id } })));
+    const preview = dataOf(await client.callTool({ name: "get_preview_link", arguments: { type: "tournament", id } }));
     expect(preview.url).toMatch(/^http:\/\/localhost:3000\/api\/preview\?token=.+&path=%2Ftournaments%2Fexample-community-cup$/);
     await client.close();
 
@@ -130,7 +139,7 @@ describe("AI agents & MCP", () => {
     const client = await connect(pat);
     const bgmi = (await GameModel.findOne({ key: "bgmi" }))!;
     const create = async (name: string) =>
-      JSON.parse(textOf(await client.callTool({ name: "create_content", arguments: { type: "tournament", data: { name, game: String(bgmi._id), organiser: "Example", officialSourceUrl: "https://example.com/x" } } }))).created.id as string;
+      dataOf(await client.callTool({ name: "create_content", arguments: { type: "tournament", data: { name, game: String(bgmi._id), organiser: "Example", officialSourceUrl: "https://example.com/x" } } })).id as string;
 
     const a = await create("Publisher Cup A");
     expect((await client.callTool({ name: "content_action", arguments: { type: "tournament", id: a, action: "submit" } })).isError).toBeFalsy();
@@ -214,7 +223,7 @@ describe("AI agents & MCP", () => {
     expect((await request(app).post("/token").type("form").send({ grant_type: "authorization_code", client_id: clientId, code, code_verifier: verifier, redirect_uri: redirectUri })).status).toBe(400);
 
     const client = await connect(tokens.body.access_token);
-    const overview = JSON.parse(textOf(await client.callTool({ name: "get_overview", arguments: {} })));
+    const overview = dataOf(await client.callTool({ name: "get_overview", arguments: {} }));
     expect(overview.myPermissions).toContain("tournament:create");
     await client.close();
 
@@ -240,12 +249,12 @@ describe("AI agents & MCP", () => {
 
     const up = await call({ ...meta, base64: `data:image/png;base64,${png.toString("base64")}`, filename: "recoil.png" });
     expect(up.isError, textOf(up)).toBeFalsy();
-    const media = JSON.parse(textOf(up));
+    const media = dataOf(up);
     expect(media).toMatchObject({ width: 320, height: 180, alt: meta.alt });
     expect(media.url).toMatch(/\/media\/.+\.webp$/);
     expect(await AuditLogModel.countDocuments({ action: "media.upload", actor: agentId })).toBe(1);
 
-    const listed = JSON.parse(textOf(await client.callTool({ name: "list_media", arguments: {} })));
+    const listed = dataOf(await client.callTool({ name: "list_media", arguments: {} })).items;
     expect(listed[0], JSON.stringify(listed)).toMatchObject({ id: media.id, url: media.url, licence: "original" });
 
     // Same bytes again → duplicate refused by the library.
