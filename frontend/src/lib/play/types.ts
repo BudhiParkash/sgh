@@ -19,7 +19,8 @@ export interface Squad {
   tag: string;
   isCaptain: boolean;
   inviteCode?: string;
-  members: { id: string; name: string; avatarUrl: string; captain: boolean; ready: boolean }[];
+  /** Squad members see each other's BGMI name and Character ID (to add each other in-game). */
+  members: { id: string; name: string; avatarUrl: string; captain: boolean; ready: boolean; ign?: string; characterId?: string }[];
 }
 
 export type RoomMode = "solo" | "duo" | "squad";
@@ -109,4 +110,102 @@ export interface DailyStatus {
 export function youtubeEmbed(url: string): string | null {
   const m = /(?:youtube\.com\/(?:watch\?v=|live\/|embed\/)|youtu\.be\/)([\w-]{6,})/.exec(url);
   return m ? `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=0&rel=0` : null;
+}
+
+// ── Squad Finder ────────────────────────────────────────────────────────────
+export interface FinderOption {
+  key: string;
+  label: string;
+}
+export interface FinderGame {
+  key: string;
+  label: string;
+  roles: FinderOption[];
+  playStyles: FinderOption[];
+  modes: FinderOption[];
+  perspectives: FinderOption[];
+  maps: FinderOption[];
+  tiers: FinderOption[];
+  squadSize: number;
+}
+export interface FinderOptions {
+  games: FinderGame[];
+  languages: FinderOption[];
+  playTimes: FinderOption[];
+  regions: FinderOption[];
+  genders: FinderOption[];
+  reportReasons: FinderOption[];
+  postHours: number[];
+  limits: { openPostsPerPlayer: number; pendingOutgoingRequests: number };
+}
+export type Gender = "undisclosed" | "woman" | "man" | "nonbinary";
+export interface GamerProfile {
+  game: string;
+  roles: string[];
+  playStyle: string;
+  modes: string[];
+  perspectives: string[];
+  maps: string[];
+  tier: string;
+  languages: string[];
+  region: string;
+  playTimes: string[];
+  mic: boolean;
+  about: string;
+  gender: Gender;
+  showGenderBadge: boolean;
+  /** BGMI name and Character ID are set in the account. */
+  complete: boolean;
+}
+export interface PlayerCardInfo {
+  id: string;
+  name: string;
+  avatarUrl: string;
+  roles: string[];
+  playStyle: string;
+  tier: string;
+  languages: string[];
+  region: string;
+  playTimes: string[];
+  mic: boolean;
+  about: string;
+  genderBadge?: Gender;
+}
+export type PostKind = "squad_needs_players" | "player_needs_squad";
+export interface LfgPost {
+  id: string;
+  game: string;
+  kind: PostKind;
+  author: PlayerCardInfo;
+  squad?: { id: string; name: string; tag: string; members: number };
+  needCount: number;
+  filled: number;
+  roles: string[];
+  modes: string[];
+  perspective: string;
+  languages: string[];
+  playTimes: string[];
+  tier: string;
+  mic: boolean;
+  womenOnly: boolean;
+  note: string;
+  status: "open" | "closed" | "removed" | "expired";
+  closedReason?: string;
+  createdAt: string;
+  expiresAt: string;
+  mine: boolean;
+  myRequest?: { id: string; status: RequestStatus };
+}
+export type RequestStatus = "pending" | "accepted" | "declined" | "cancelled" | "expired";
+export interface JoinRequest {
+  id: string;
+  status: RequestStatus;
+  message: string;
+  createdAt: string;
+  postId: string;
+  postKind?: PostKind;
+  /** join: the player wants to join your squad · invite: a captain invites you to their squad. */
+  type: "join" | "invite";
+  squad?: { id: string; name: string; tag: string; members: number };
+  player: PlayerCardInfo;
 }

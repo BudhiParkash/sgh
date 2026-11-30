@@ -39,6 +39,7 @@ export default async function CustomRoomsPage() {
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
           <Button asChild><Link href="/account">Create or join a squad</Link></Button>
+          <Button asChild variant="secondary"><Link href="/squad-finder">No squad? Find teammates</Link></Button>
           <Button asChild variant="secondary"><Link href="/legal/custom-room-rules">Read the rules</Link></Button>
         </div>
       </header>

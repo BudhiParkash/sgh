@@ -96,6 +96,7 @@ function SquadCard({ squad, meId, reload }: { squad: Squad; meId: string; reload
             <span className="flex items-center gap-2">
               {m.captain && <Crown className="size-4 text-accent" aria-label="Captain" />}
               {m.name}
+              {m.characterId && m.id !== meId && <span className="font-mono text-xs text-muted" title="Character ID — add them in BGMI">ID {m.characterId}</span>}
               {!m.ready && <Badge tone="warning">needs Character ID</Badge>}
             </span>
             {squad.isCaptain && m.id !== meId && (
@@ -207,7 +208,7 @@ export function AccountClient() {
           </Card>
         )}
         {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
-        <p className="text-sm text-muted">Squads have up to 5 members (4 players + 1 substitute). The captain registers the squad for <Link href="/custom-rooms" className="underline">custom rooms</Link>.</p>
+        <p className="text-sm text-muted">Squads have up to 5 members (4 players + 1 substitute). The captain registers the squad for <Link href="/custom-rooms" className="underline">custom rooms</Link>. Missing players? Find them on the <Link href="/squad-finder" className="underline">Squad Finder</Link>.</p>
       </section>
 
       <Dialog open={del} onOpenChange={setDel}>

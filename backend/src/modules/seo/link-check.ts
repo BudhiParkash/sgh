@@ -15,7 +15,7 @@ import { TournamentModel } from "../tournaments/tournament.model.js";
 
 /** Pages that exist without a database record (mirrors frontend/src/app/(site)). */
 const STATIC_PATHS = [
-  "/", "/about", "/account", "/contact", "/custom-rooms", "/guides", "/news", "/privacy-request", "/report", "/rewards", "/saved", "/search",
+  "/", "/about", "/account", "/contact", "/custom-rooms", "/guides", "/news", "/privacy-request", "/report", "/rewards", "/saved", "/search", "/squad-finder",
   "/sensitivity", "/sensitivity/codes", "/sensitivity/compare", "/sensitivity/devices", "/sensitivity/guns",
   "/tournaments", "/tournaments/calendar", "/tournaments/cancelled", "/tournaments/completed", "/tournaments/ongoing", "/tournaments/rumours", "/tournaments/upcoming",
 ];

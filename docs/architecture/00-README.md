@@ -20,6 +20,7 @@ Prepared: 2026-11-23
 | 13 | [Missing information & open decisions](13-missing-information.md) | — |
 | 14 | [MCP server for AI assistants](14-mcp-server.md) | — |
 | 15 | [Play: player accounts, squads, custom rooms, SGC coins, rewards](15-play.md) | — |
+| 16 | [Squad Finder: player cards, teammate board, women-only squads, moderation](16-squad-finder.md) | — |
 
 ## The ten decisions that shape everything
 

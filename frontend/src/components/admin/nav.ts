@@ -33,6 +33,7 @@ export const ADMIN_NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/rooms", label: "Custom rooms", perm: "room:read", icon: Gamepad2 },
       { href: "/admin/players", label: "Players", perm: "player:read", icon: UsersRound },
+      { href: "/admin/squad-finder", label: "Squad Finder", perm: "player:read", icon: ShieldAlert },
       { href: "/admin/redemptions", label: "Redemptions", perm: "redemption:read", icon: Ticket },
       { href: "/admin/rewards", label: "Rewards store", perm: "reward:read", icon: Gift },
     ],

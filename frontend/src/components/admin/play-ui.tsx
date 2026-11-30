@@ -65,7 +65,7 @@ export function PromptDialog({
           }}
         >
           {extra}
-          <Field id="prompt-value" label={label} required>
+          <Field id="prompt-value" label={label} required={minLength > 0}>
             {(a) => (multiline ? <Textarea {...a} rows={3} value={value} onChange={(e) => setValue(e.target.value)} /> : <Input {...a} value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" />)}
           </Field>
           {err && <p role="alert" className="text-sm text-danger">{err}</p>}

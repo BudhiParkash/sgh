@@ -13,6 +13,7 @@ import { v, validate } from "../../middleware/validate.js";
 import { audit } from "../audit/audit.service.js";
 import { toMediaRef } from "../media/media.service.js";
 import { adjust, credit } from "./coins.service.js";
+import { finderCleanupForPlayer } from "./finder.routes.js";
 import { publicPlayerName, type PlayerSessionStore } from "./player-auth.js";
 import { CoinTxModel, PlayerModel, RedemptionModel, RewardModel, RoomEntryMemberModel, RoomEntryModel, RoomModel, ROOM_MAPS, ROOM_MODES, type RoomMode } from "./play.models.js";
 import { completeRoom, computeStandings } from "./room.service.js";
@@ -61,6 +62,7 @@ export function playerAdminRoutes(store: PlayerSessionStore): Router {
     const p = await PlayerModel.findOneAndUpdate({ _id: req.params.id, status: "active" }, { $set: { status: "banned", banReason: (req.valid.body as { reason: string }).reason } }, { new: true });
     if (!p) throw notFound();
     await store.destroyAll(p.id);
+    await finderCleanupForPlayer(p._id, { erase: false, reason: "player_banned" });
     await audit(req, { action: "player.ban", entityType: "player", entityId: p.id, summary: p.banReason ?? "" });
     ok(res, { id: p.id, status: p.status });
   });

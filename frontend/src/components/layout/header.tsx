@@ -54,7 +54,7 @@ export function Header() {
           <Logo />
         </Link>
 
-        <nav aria-label="Main" className="hidden min-[1180px]:block">
+        <nav aria-label="Main" className="hidden min-[1280px]:block">
           <ul className="flex items-center gap-0.5">
             {mainNav.filter((item) => item.desktop !== false).map((item) => (
               <li key={item.href}>

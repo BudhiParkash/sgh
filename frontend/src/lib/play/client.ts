@@ -16,7 +16,7 @@ export const setPlayerCsrf = (t: string) => {
   csrf = t;
 };
 
-export async function playerFetch<T>(path: string, opts: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {}): Promise<T> {
+export async function playerFetch<T>(path: string, opts: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (opts.method && opts.method !== "GET") headers["X-CSRF-Token"] = csrf;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";

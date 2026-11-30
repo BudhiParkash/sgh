@@ -10,6 +10,7 @@ import { revalidateTags } from "../../lib/revalidate.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
 import { v, validate } from "../../middleware/validate.js";
 import { toMediaRef } from "../media/media.service.js";
+import { finderCleanupForPlayer, finderPlayerRoutes } from "./finder.routes.js";
 import { currentStreak, dailyStatus, debit, playConfig, spin } from "./coins.service.js";
 import {
   clearPlayerCookie,
@@ -159,6 +160,7 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
   });
 
   r.use(playerCsrf);
+  r.use("/finder", finderPlayerRoutes(redis, auth));
   r.post("/auth/logout", async (req, res) => {
     if (req.playerSessionId) await store.destroy(req.playerSessionId, req.playerSession?.playerId);
     clearPlayerCookie(res);
@@ -202,6 +204,7 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
       }
       await sq.save();
     }
+    await finderCleanupForPlayer(p._id, { erase: true, reason: "account_deleted" });
     await RedemptionModel.updateMany({ player: p._id, status: "pending" }, { $set: { status: "rejected", adminNote: "Account deleted by the player", handledAt: new Date() } });
     await PlayerModel.updateOne(
       { _id: p._id },
@@ -236,7 +239,8 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
       inviteCode: isCaptain ? sq.inviteCode : undefined,
       members: sq.members.map((m) => {
         const p = members.find((x) => x._id.equals(m.player));
-        return { id: String(m.player), name: publicPlayerName(p), avatarUrl: p?.avatarUrl ?? "", captain: sq.captain.equals(m.player), ready: Boolean(p?.characterId && p?.ign) };
+        // Squad members see each other's BGMI name and Character ID so they can add each other in-game.
+        return { id: String(m.player), name: publicPlayerName(p), avatarUrl: p?.avatarUrl ?? "", captain: sq.captain.equals(m.player), ready: Boolean(p?.characterId && p?.ign), ign: p?.status === "deleted" ? "" : (p?.ign ?? ""), characterId: p?.status === "deleted" ? "" : (p?.characterId ?? "") };
       }),
     };
   };

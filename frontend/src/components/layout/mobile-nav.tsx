@@ -19,7 +19,7 @@ export function MobileNav() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" className="min-[1180px]:hidden" aria-label="Open menu">
+        <Button variant="ghost" size="icon" className="min-[1280px]:hidden" aria-label="Open menu">
           <Menu className="size-6" aria-hidden="true" />
         </Button>
       </DialogTrigger>
