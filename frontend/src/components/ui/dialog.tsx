@@ -37,6 +37,7 @@ export function DialogContent({ className, children, title, description, hideTit
           "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border-strong bg-surface-1 p-6 shadow-lg data-[state=open]:animate-dialog-in",
           className,
         )}
+        data-lenis-prevent
         {...props}
       >
         <D.Title className={cn("pr-10 text-xl font-semibold", hideTitle && "sr-only")}>{title}</D.Title>
@@ -72,6 +73,7 @@ export function SheetContent({ className, children, title, hideTitle, ...props }
           "fixed inset-y-0 right-0 z-50 flex w-[min(88vw,380px)] flex-col border-l border-border-strong bg-surface-1 shadow-lg data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
           className,
         )}
+        data-lenis-prevent
         {...props}
       >
         <div className="flex h-[var(--header-h)] items-center justify-between border-b border-border px-4">

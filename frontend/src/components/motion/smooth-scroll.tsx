@@ -14,7 +14,13 @@ export function SmoothScroll() {
     void Promise.all([import("lenis"), import("gsap"), import("gsap/ScrollTrigger")]).then(([{ default: Lenis }, { default: gsap }, { ScrollTrigger }]) => {
       if (cancelled) return;
       gsap.registerPlugin(ScrollTrigger);
-      const lenis = new Lenis({ duration: 1.05, smoothWheel: true });
+      const lenis = new Lenis({
+        duration: 1.05,
+        smoothWheel: true,
+        // Let dialogs, popovers and anything marked data-lenis-prevent scroll natively. Without this, Lenis eats the
+        // mouse wheel and scrollable popups (e.g. "New post") can't be scrolled on desktop.
+        prevent: (node) => Boolean(node.closest?.('[role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper], [data-lenis-prevent]')),
+      });
       lenis.on("scroll", ScrollTrigger.update);
       const tick = (time: number) => lenis.raf(time * 1000);
       gsap.ticker.add(tick);
