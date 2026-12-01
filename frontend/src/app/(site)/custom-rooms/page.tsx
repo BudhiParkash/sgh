@@ -32,7 +32,7 @@ export default async function CustomRoomsPage() {
       <JsonLd data={breadcrumbLd([{ name: "Home", path: "/" }, { name: "Custom Rooms", path: "/custom-rooms" }])} />
       <Breadcrumbs items={crumbs} />
       <header className="mt-4 mb-8 max-w-3xl">
-        <p className="mb-2 text-xs font-semibold tracking-[0.2em] text-primary-hover uppercase">Shivanshi Custom Rooms</p>
+        <p className="mb-1 text-sm font-semibold text-primary">Shivanshi Custom Rooms</p>
         <h1 className="text-display font-bold">BGMI custom rooms — free to play</h1>
         <p className="mt-3 text-muted md:text-lg">
           Solo, duo and squad custom matches for BGMI (Battlegrounds Mobile India, the Indian version of PUBG Mobile). Build your squad, register, get your slot and play — results and winners appear here, and big matches stream live.

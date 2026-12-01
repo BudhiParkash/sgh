@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { FPS_OPTIONS, GYRO_MODES, PLAYSTYLES, type BrandSummary, type DeviceDetail, type DeviceSummary, type GyroMode, type Playstyle, type SensitivityFindResult, type WeaponSummary } from "@sgh/shared";
-import { SensitivityScene } from "@/components/home/sensitivity-scene";
 import { DeviceCard } from "@/components/sensitivity/device-card";
 import { SensitivityExplainer } from "@/components/sensitivity/explainer";
 import { FinderForm } from "@/components/sensitivity/finder-form";
@@ -49,10 +48,9 @@ export default async function SensitivityHub({ searchParams }: { searchParams: P
 
   return (
     <>
-      <div className="relative overflow-hidden border-b border-border">
-        <div className="bg-atmosphere pointer-events-none absolute inset-0" aria-hidden="true" />
-        <Container className="relative grid gap-10 py-10 md:py-16 lg:grid-cols-[1.1fr_1fr] lg:items-center">
-          <div>
+      <div className="border-b border-border bg-surface-1">
+        <Container className="py-8 md:py-12">
+          <div className="max-w-3xl">
             <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Sensitivity" }]} />
             <h1 className="mt-4 text-display font-bold">BGMI sensitivity finder</h1>
             <p className="mt-3 max-w-xl text-muted md:text-lg">Pick your phone, frame rate, gyroscope mode and playstyle. Every setup shows who tested it, on which device and game version — or that it&apos;s a baseline.</p>
@@ -64,7 +62,6 @@ export default async function SensitivityHub({ searchParams }: { searchParams: P
               )}
             </Card>
           </div>
-          <div className="relative hidden aspect-square lg:block" aria-hidden="true"><SensitivityScene /></div>
         </Container>
       </div>
 

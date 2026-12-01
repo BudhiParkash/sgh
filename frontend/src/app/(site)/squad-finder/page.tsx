@@ -33,7 +33,7 @@ export default function SquadFinderPage() {
       <JsonLd data={{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }} />
       <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Squad Finder" }]} />
       <header className="mt-4 mb-8 max-w-3xl">
-        <p className="mb-2 text-xs font-semibold tracking-[0.2em] text-primary-hover uppercase">Squad Finder</p>
+        <p className="mb-1 text-sm font-semibold text-primary">Squad Finder</p>
         <h1 className="text-display font-bold">No squad? Find your BGMI teammates</h1>
         <p className="mt-3 text-muted md:text-lg">
           Stop dropping with randoms. Find players who match your role, language and play time — or fill the open spots in your squad. Free, 18+ only, with women-only squads.

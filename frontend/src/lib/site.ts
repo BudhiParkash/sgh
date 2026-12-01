@@ -49,10 +49,13 @@ export const socialLabels: Record<keyof typeof siteConfig.socials, string> = {
 export interface NavItem {
   label: string;
   href: string;
-  /** false = only in the mobile menu (the logo already links home; Contact is in the footer). */
+  /** false = only in the mobile menu (the logo already links home). */
   desktop?: boolean;
+  /** Desktop: shown under the "More" dropdown instead of the top bar. */
+  more?: boolean;
 }
 
+/** Top bar = the main features; everything else sits under "More" (desktop) or in the menu (mobile). */
 export const mainNav: NavItem[] = [
   { label: "Home", href: "/", desktop: false },
   { label: "Tournaments", href: "/tournaments" },
@@ -60,11 +63,22 @@ export const mainNav: NavItem[] = [
   { label: "Find Squad", href: "/squad-finder" },
   { label: "Rewards", href: "/rewards" },
   { label: "Sensitivity", href: "/sensitivity" },
-  { label: "Gaming Guides", href: "/guides" },
-  { label: "News", href: "/news" },
-  { label: "About", href: "/about" },
-  { label: "Contact Us", href: "/contact", desktop: false },
+  { label: "Gaming Guides", href: "/guides", more: true },
+  { label: "News", href: "/news", more: true },
+  { label: "Resources", href: "/resources", more: true },
+  { label: "About", href: "/about", more: true },
+  { label: "Contact Us", href: "/contact", more: true },
 ];
+
+/** Homepage shortcut tiles: every feature one tap away, with a plain one-line explanation. */
+export const featureTiles = [
+  { key: "tournaments", label: "Tournaments", href: "/tournaments", text: "Upcoming and live BGMI tournaments, dates and results." },
+  { key: "rooms", label: "Custom Rooms", href: "/custom-rooms", text: "Free rooms you can join with your squad. Win SGC coins." },
+  { key: "squad", label: "Find Squad", href: "/squad-finder", text: "No team? Find teammates or use Quick Match." },
+  { key: "rewards", label: "Rewards & Daily Spin", href: "/rewards", text: "Spin daily, earn SGC coins, redeem vouchers." },
+  { key: "sensitivity", label: "Sensitivity", href: "/sensitivity", text: "Best sensitivity settings for your phone." },
+  { key: "guides", label: "Guides & News", href: "/guides", text: "Tips, gun guides and the latest BGMI news." },
+] as const;
 
 export const footerNav: { title: string; items: NavItem[] }[] = [
   {

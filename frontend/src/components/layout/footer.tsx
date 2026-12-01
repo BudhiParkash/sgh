@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { CookieSettingsButton } from "@/components/consent/consent-manager";
 import { InstallAppButton } from "@/components/retention/install-app";
-import { ReduceEffectsToggle } from "@/components/motion/reduce-effects-toggle";
 import { Container } from "@/components/ui/container";
 import { footerNav, siteConfig, socialLabels } from "@/lib/site";
 
@@ -13,7 +12,7 @@ export function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="mt-auto border-t border-border bg-surface-1/60">
+    <footer className="theme-dark mt-auto border-t border-border bg-bg">
       <Container className="grid grid-cols-2 gap-x-6 gap-y-10 py-14 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="col-span-2 flex flex-col gap-4 lg:col-span-1">
           <Logo />
@@ -70,7 +69,7 @@ export function Footer() {
         <Container className="flex flex-col gap-3 py-6 text-xs text-subtle md:flex-row md:items-start md:justify-between">
           <p className="max-w-3xl">{siteConfig.disclaimer}</p>
           <div className="flex shrink-0 flex-col gap-1 md:items-end">
-            <div className="flex flex-wrap items-center gap-4"><InstallAppButton /><CookieSettingsButton /><ReduceEffectsToggle /></div>
+            <div className="flex flex-wrap items-center gap-4"><InstallAppButton /><CookieSettingsButton /></div>
             <p>
               © {year} {siteConfig.name}
             </p>

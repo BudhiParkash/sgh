@@ -4,7 +4,6 @@ import { MediaImage } from "@/components/ui/media-image";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CalendarDays, ExternalLink, Flag, ShieldCheck, Trophy, Users } from "lucide-react";
 import type { TournamentDetail } from "@sgh/shared";
-import { TrophyScene } from "@/components/home/trophy-scene";
 import { CountdownBadge } from "@/components/retention/countdown-badge";
 import { ReminderButtons } from "@/components/retention/reminder-buttons";
 import { SaveButton } from "@/components/retention/save-button";
@@ -61,9 +60,8 @@ export default async function TournamentPage({ params }: { params: Promise<{ slu
     <article>
       <JsonLd data={[breadcrumbLd(crumbs), ...(eventLd ? [eventLd] : [])]} />
       {preview && <p className="bg-warning/15 py-2 text-center text-sm text-warning" role="status">Preview — this version is not published.</p>}
-      <div className="relative overflow-hidden border-b border-border">
-        <div className="bg-atmosphere pointer-events-none absolute inset-0" aria-hidden="true" />
-        <Container className="relative grid gap-8 py-10 md:py-14 lg:grid-cols-[1.4fr_1fr]">
+      <div className="border-b border-border bg-surface-1">
+        <Container className={`grid gap-8 py-8 md:py-12 ${t.featuredImage ? "lg:grid-cols-[1.4fr_1fr]" : ""}`}>
           <div>
             <Breadcrumbs items={[{ label: "Home", href: "/" }, { label: "Tournaments", href: "/tournaments" }, { label: t.name }]} />
             <div className="mt-5 flex flex-wrap gap-2">
@@ -92,13 +90,11 @@ export default async function TournamentPage({ params }: { params: Promise<{ slu
             <div className="mt-3"><ShareButtons path={`/tournaments/${t.slug}`} title={t.name} text={`${t.name} — ${t.game.name} tournament details & official links`} /></div>
             <p className="mt-4 text-xs text-subtle">Registration happens on the organiser&apos;s site. Shivanshi Gaming Hub never charges fees or handles registrations.</p>
           </div>
-          <div className="relative hidden aspect-square lg:block">
-            {t.featuredImage ? (
+          {t.featuredImage && (
+            <div className="relative hidden aspect-square lg:block">
               <MediaImage image={t.featuredImage} fill priority sizes="(min-width:1024px) 40vw, 100vw" className="rounded-xl object-cover" />
-            ) : (
-              <TrophyScene />
-            )}
-          </div>
+            </div>
+          )}
         </Container>
       </div>
 

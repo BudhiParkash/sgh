@@ -1,13 +1,9 @@
 import type { HomeData } from "@sgh/shared";
 import { GamingGuides, LatestNews } from "@/components/home/article-sections";
-import { Community } from "@/components/home/community";
 import { CustomRoomsSection } from "@/components/home/custom-rooms-section";
+import { FeatureTiles } from "@/components/home/feature-tiles";
 import { FeaturedTournaments } from "@/components/home/featured-tournaments";
-import { FinderSection } from "@/components/home/finder-section";
-import { GunGuides } from "@/components/home/gun-guides";
 import { Hero } from "@/components/home/hero";
-import { PopularDevices } from "@/components/home/popular-devices";
-import { Resources } from "@/components/home/resources";
 import { apiGetOr } from "@/lib/api/server";
 import { buildMetadata } from "@/lib/seo/metadata";
 import type { RoomCard } from "@/lib/play/types";
@@ -40,15 +36,11 @@ export default async function HomePage() {
   return (
     <>
       <Hero />
+      <FeatureTiles />
       <CustomRoomsSection upcoming={upcomingRooms} completed={recentRooms} />
       <FeaturedTournaments tournaments={home.featuredTournaments} />
-      <FinderSection brands={home.brands} />
-      <PopularDevices devices={home.popularDevices} brands={home.brands} />
-      <GunGuides weapons={home.weapons} />
       <LatestNews articles={home.latestNews} />
       <GamingGuides articles={home.latestGuides} />
-      <Community />
-      <Resources resources={home.resources} />
     </>
   );
 }

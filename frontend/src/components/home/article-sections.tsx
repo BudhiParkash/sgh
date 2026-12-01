@@ -16,10 +16,10 @@ export function LatestNews({ articles }: { articles: ArticleSummary[] }) {
       action={<Button asChild variant="secondary"><Link href="/news">All news <ArrowRight aria-hidden="true" /></Link></Button>}
     >
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <div data-reveal><ArticleCard a={lead} variant="lead" /></div>
+        <div><ArticleCard a={lead} variant="lead" /></div>
         <ul className="flex flex-col gap-1">
-          {rest.slice(0, 4).map((a, i) => (
-            <li key={a.id} data-reveal style={{ "--reveal-i": i + 1 } as React.CSSProperties}>
+          {rest.slice(0, 4).map((a) => (
+            <li key={a.id}>
               <ArticleCard a={a} variant="compact" />
             </li>
           ))}
@@ -39,8 +39,8 @@ export function GamingGuides({ articles }: { articles: ArticleSummary[] }) {
       action={<Button asChild variant="secondary"><Link href="/guides">All guides <ArrowRight aria-hidden="true" /></Link></Button>}
     >
       <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {articles.slice(0, 4).map((a, i) => (
-          <li key={a.id} data-reveal style={{ "--reveal-i": i } as React.CSSProperties}>
+        {articles.slice(0, 4).map((a) => (
+          <li key={a.id}>
             <ArticleCard a={a} />
           </li>
         ))}

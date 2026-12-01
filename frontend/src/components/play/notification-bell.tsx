@@ -81,7 +81,7 @@ export function NotificationBell() {
           ) : items.length === 0 ? (
             <p className="px-4 py-6 text-sm text-muted">Nothing yet. Requests, squad updates and endorsements show up here.</p>
           ) : (
-            <ul className="max-h-[60dvh] overflow-y-auto overscroll-contain" data-lenis-prevent>
+            <ul className="max-h-[60dvh] overflow-y-auto overscroll-contain">
               {items.map((n) => {
                 const Icon = ICON[n.type] ?? Bell;
                 const body = (

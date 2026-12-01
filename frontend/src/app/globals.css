@@ -3,50 +3,75 @@
 /* ============================================================
    Shivanshi Gaming Hub — design tokens
    Source of truth: docs/architecture/06-homepage-and-responsive.md §1
-   The site is dark-first by design (brand), so there is one theme.
+   One theme: light page, dark header/footer (see :root and .theme-dark).
    ============================================================ */
+/* One theme, two zones:
+   - the page (light): white cards on a soft-grey background, dark text, purple actions;
+   - dark zones (`.theme-dark`): header and footer. They redefine the same tokens, so every component
+     works in both without extra classes.
+   All text colours meet WCAG AA (4.5:1) on their backgrounds. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
   /* colour */
-  --bg: #07070b;
-  --surface-1: #0f1016;
-  --surface-2: #161823;
-  --surface-3: #1e2130;
-  --surface-glass: rgb(15 16 22 / 0.72);
-  --border: rgb(255 255 255 / 0.08);
-  --border-strong: rgb(255 255 255 / 0.16);
-  --text: #ecedf3;
-  --text-muted: #9a9db0;
-  --text-subtle: #83869c;
-  --primary: #8b5cf6;
-  --primary-hover: #a78bfa;
+  --bg: #f4f5f9;
+  --surface-1: #ffffff;
+  --surface-2: #f1f2f7;
+  --surface-3: #e6e8f0;
+  --surface-glass: rgb(255 255 255 / 0.9);
+  --border: rgb(15 23 42 / 0.09);
+  --border-strong: rgb(15 23 42 / 0.17);
+  --text: #14151c;
+  --text-muted: #555a6e;
+  --text-subtle: #64697e;
+  --primary: #7c3aed;
+  --primary-hover: #6d28d9;
   --primary-fg: #ffffff;
-  /* deeper fills for white text — WCAG AA 5.7:1 and 7.1:1 */
   --primary-solid: #7c3aed;
   --primary-solid-hover: #6d28d9;
   --danger-solid: #dc2626;
-  --secondary: #3b82f6;
-  --accent: #22d3ee;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  --secondary: #2563eb;
+  --accent: #0e7490;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #dc2626;
 
-  --gradient-brand: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 55%, #3b82f6 100%);
-  --gradient-atmosphere:
-    radial-gradient(60% 50% at 70% 30%, rgb(139 92 246 / 0.18), transparent 70%),
-    radial-gradient(45% 40% at 20% 70%, rgb(59 130 246 / 0.12), transparent 70%);
+  --gradient-brand: linear-gradient(135deg, #7c3aed 0%, #6d28d9 55%, #2563eb 100%);
+  --gradient-atmosphere: radial-gradient(60% 60% at 80% 0%, rgb(124 58 237 / 0.07), transparent 70%);
 
-  /* motion */
+  /* motion: short UI feedback only (hover, press, popups) */
   --dur-instant: 100ms;
-  --dur-fast: 160ms;
-  --dur-base: 240ms;
-  --dur-slow: 400ms;
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
   /* layout */
   --header-h: 64px;
+}
+
+/* Dark zone (header, footer, highlighted bands). */
+.theme-dark {
+  color-scheme: dark;
+  --bg: #13141b;
+  --surface-1: #1b1d27;
+  --surface-2: #242734;
+  --surface-3: #2e3141;
+  --surface-glass: rgb(19 20 27 / 0.92);
+  --border: rgb(255 255 255 / 0.09);
+  --border-strong: rgb(255 255 255 / 0.18);
+  --text: #eef0f6;
+  --text-muted: #a8abbd;
+  --text-subtle: #8f93a8;
+  --primary: #a78bfa;
+  --primary-hover: #c4b5fd;
+  --secondary: #60a5fa;
+  --accent: #22d3ee;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  color: var(--text);
 }
 
 @theme inline {
@@ -76,9 +101,7 @@
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
 
   /* fluid type scale */
-  --text-hero: clamp(2.75rem, 1.6rem + 5.2vw, 6rem);
-  --text-hero--line-height: 1.02;
-  --text-display: clamp(2rem, 1.4rem + 2.6vw, 3.5rem);
+  --text-display: clamp(1.75rem, 1.35rem + 1.6vw, 2.5rem);
   --text-display--line-height: 1.08;
 
   --radius-sm: 6px;
@@ -86,10 +109,10 @@
   --radius-lg: 16px;
   --radius-xl: 24px;
 
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.6);
-  --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.7);
-  --shadow-glow: 0 0 0 1px var(--primary), 0 8px 32px -8px rgb(139 92 246 / 0.55);
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
+  --shadow-md: 0 4px 16px -4px rgb(15 23 42 / 0.12);
+  --shadow-lg: 0 16px 40px -12px rgb(15 23 42 / 0.2);
+  --shadow-glow: 0 0 0 1px var(--primary), 0 6px 20px -6px rgb(124 58 237 / 0.35);
 
   --breakpoint-xs: 22.5rem; /* 360 */
   --breakpoint-sm: 30rem; /* 480 */
@@ -148,7 +171,7 @@
     text-wrap: balance;
   }
   p { text-wrap: pretty; }
-  ::selection { background: rgb(139 92 246 / 0.4); color: #fff; }
+  ::selection { background: rgb(124 58 237 / 0.22); }
   :focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
@@ -180,37 +203,6 @@
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
 }
-
-/* ============================================================
-   Scroll reveals — progressive enhancement.
-   Content is visible in server HTML; only after <RevealObserver> runs (JS)
-   do below-the-fold elements start hidden and fade/slide in.
-   ============================================================ */
-html.reveal-ready [data-reveal]:not(.is-revealed) {
-  opacity: 0;
-  transform: translate3d(0, 18px, 0);
-}
-html.reveal-ready [data-reveal] {
-  transition:
-    opacity var(--dur-slow) var(--ease-out),
-    transform 600ms var(--ease-out);
-  transition-delay: calc(var(--reveal-i, 0) * 70ms);
-}
-@media (prefers-reduced-motion: reduce) {
-  html.reveal-ready [data-reveal]:not(.is-revealed) { opacity: 1; transform: none; }
-}
-
-/* Hero headline: transform-only entrance (text stays opaque → no LCP delay). */
-/* Slides in while staying visible from the first paint (no clipping → headline is the immediate LCP). */
-@keyframes hero-line-in { from { transform: translate3d(0, 0.35em, 0); } to { transform: translate3d(0, 0, 0); } }
-.hero-line { display: block; padding-bottom: 0.06em; }
-.hero-line > span { display: inline-block; animation: hero-line-in 900ms var(--ease-out) both; }
-.hero-line:nth-child(2) > span { animation-delay: 90ms; }
-
-/* Lenis */
-html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-stopped { overflow: hidden; }
 
 /* Horizontal snap scrollers (device/news carousels) */
 @utility snap-row {

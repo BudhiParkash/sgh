@@ -7,7 +7,6 @@ import { Card } from "@/components/ui/card";
 import { Section } from "@/components/ui/container";
 import { EmptyState } from "@/components/ui/states";
 import { formatDateRange, formatINR } from "@/lib/format";
-import { TrophyScene } from "./trophy-scene";
 
 export function FeaturedTournaments({ tournaments }: { tournaments: TournamentSummary[] }) {
   const [lead, ...rest] = tournaments;
@@ -31,7 +30,7 @@ export function FeaturedTournaments({ tournaments }: { tournaments: TournamentSu
         />
       ) : (
         <div className="grid gap-5 lg:grid-cols-3">
-          <Card data-reveal className="relative grid overflow-hidden lg:col-span-2 lg:grid-cols-[1.1fr_1fr]">
+          <Card className="relative overflow-hidden lg:col-span-2">
             <div className="flex flex-col gap-4 p-6 md:p-8">
               <div className="flex flex-wrap gap-2">
                 <TournamentStatusBadge status={lead.status} />
@@ -57,12 +56,9 @@ export function FeaturedTournaments({ tournaments }: { tournaments: TournamentSu
                 </Button>
               </div>
             </div>
-            <div className="relative hidden min-h-[320px] md:block">
-              <TrophyScene />
-            </div>
           </Card>
-          {rest.slice(0, 2).map((t, i) => (
-            <div key={t.id} data-reveal style={{ "--reveal-i": i + 1 } as React.CSSProperties}>
+          {rest.slice(0, 2).map((t) => (
+            <div key={t.id}>
               <TournamentCard t={t} />
             </div>
           ))}

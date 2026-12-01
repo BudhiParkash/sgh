@@ -12,22 +12,22 @@ interface SectionProps extends React.HTMLAttributes<HTMLElement> {
   action?: React.ReactNode;
 }
 
-/** Page section with consistent vertical rhythm (64px mobile → 128px desktop) and heading. */
+/** Page section with calm, consistent spacing (32px mobile → 48px desktop) and a normal-size heading. */
 export function Section({ eyebrow, title, description, action, className, children, ...props }: SectionProps) {
   const headingId = title ? `${props.id ?? title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-heading` : undefined;
   return (
-    <section aria-labelledby={headingId} className={cn("py-16 lg:py-32", className)} {...props}>
+    <section aria-labelledby={headingId} className={cn("py-8 lg:py-12", className)} {...props}>
       <Container>
         {title && (
-          <div className="mb-8 flex flex-col gap-4 md:mb-12 md:flex-row md:items-end md:justify-between">
+          <div className="mb-5 flex flex-col gap-3 md:mb-6 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl">
               {eyebrow && (
-                <p className="mb-2 text-xs font-semibold tracking-[0.2em] text-primary-hover uppercase">{eyebrow}</p>
+                <p className="mb-1 text-sm font-semibold text-primary">{eyebrow}</p>
               )}
-              <h2 id={headingId} className="text-display font-bold">
+              <h2 id={headingId} className="text-2xl font-bold md:text-3xl">
                 {title}
               </h2>
-              {description && <p className="mt-3 text-muted md:text-lg">{description}</p>}
+              {description && <p className="mt-2 text-muted">{description}</p>}
             </div>
             {action}
           </div>

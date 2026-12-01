@@ -25,14 +25,13 @@ import { Header } from "@/components/layout/header";
 import { SignInDialog } from "@/components/play/sign-in-dialog";
 import { PlayerProvider } from "@/lib/play/context";
 import { SkipLink } from "@/components/layout/skip-link";
-import { RevealObserver } from "@/components/motion/reveal-observer";
-import { SmoothScroll } from "@/components/motion/smooth-scroll";
+import { BottomTabs } from "@/components/layout/bottom-tabs";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const settings = await loadSettings();
   return (
     <PlayerProvider>
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex min-h-dvh flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
       <JsonLd data={[organizationLd(), websiteLd()]} />
       <SkipLink />
       <Header />
@@ -40,8 +39,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         {children}
       </main>
       <Footer />
-      <RevealObserver />
-      <SmoothScroll />
+      <BottomTabs />
       <ServiceWorkerRegister />
       <WebVitals />
       <ConsentManager ga4Id={settings?.analytics?.ga4Id ?? null} />

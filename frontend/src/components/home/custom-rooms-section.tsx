@@ -35,8 +35,8 @@ export function CustomRoomsSection({ upcoming, completed }: { upcoming: Room[]; 
         />
       ) : (
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {rooms.map((r, i) => (
-            <li key={r.slug} className="relative" data-reveal style={{ "--reveal-i": i } as React.CSSProperties}>
+          {rooms.map((r) => (
+            <li key={r.slug} className="relative">
               <RoomCard room={r} />
             </li>
           ))}

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { DeviceDetail } from "@sgh/shared";
-import { DeviceScene } from "@/components/sensitivity/device-showcase";
 import { ConfigCard } from "@/components/sensitivity/config-card";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Card } from "@/components/ui/card";
@@ -59,9 +58,6 @@ export default async function DevicePage({ params }: { params: Promise<{ brand: 
           {d.configs.length ? <ul className="grid gap-4 sm:grid-cols-2">{d.configs.map((c) => <li key={c.id}><ConfigCard c={c} /></li>)}</ul> : <EmptyState level={3} title="No setups yet" />}
         </div>
         <aside className="flex flex-col gap-4">
-          <div className="relative hidden aspect-[4/3] lg:block" aria-hidden="true">
-            <DeviceScene />
-          </div>
           <Card className="p-5">
             <h2 className="mb-3 font-semibold">Specs</h2>
             <dl className="grid gap-2 text-sm">

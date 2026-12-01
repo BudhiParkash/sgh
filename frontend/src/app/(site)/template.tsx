@@ -1,5 +1,4 @@
-import { PageTransition } from "@/components/motion/page-transition";
-
+/** Plain page wrapper: pages appear instantly (no transition animation). */
 export default function SiteTemplate({ children }: { children: React.ReactNode }) {
-  return <PageTransition>{children}</PageTransition>;
+  return children;
 }

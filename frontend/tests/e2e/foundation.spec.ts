@@ -25,7 +25,6 @@ test.describe("responsive: no horizontal overflow", () => {
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
 test.describe("accessibility (axe, WCAG 2.1 AA)", () => {
-  // Static pass: reduced motion → no 3D, no entrance/reveal transitions → deterministic colours.
   test.use({ reducedMotion: "reduce" });
   for (const path of PAGES) {
     test(`${path} has no detectable violations`, async ({ page }) => {
@@ -37,24 +36,11 @@ test.describe("accessibility (axe, WCAG 2.1 AA)", () => {
   }
 });
 
-test.describe("with 3D", () => {
-  test.use({ storageState: "tests/e2e/helpers/with-3d.json" });
-  test("home has no violations with the 3D scene mounted (desktop)", async ({ page, isMobile }) => {
-  test.skip(isMobile, "desktop renders the full scene");
-  await page.goto("/");
-  await page.locator('[data-scene-state="3d"]').first().waitFor({ timeout: 10_000 });
-  await page.waitForTimeout(800); // poster → scene crossfade (700ms)
-  await waitForAnimationsToSettle(page);
-  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-  expect(results.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}`))).toEqual([]);
-});
-});
-
 test("home renders hero copy and CTAs", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("LEVEL UP");
-  await expect(page.getByRole("link", { name: /Explore Tournaments/ })).toHaveAttribute("href", "/tournaments");
-  await expect(page.getByRole("link", { name: "Find Your Sensitivity" })).toHaveAttribute("href", "/sensitivity");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("all in one place");
+  await expect(page.getByRole("link", { name: /Join a custom room/ })).toHaveAttribute("href", "/custom-rooms");
+  await expect(page.getByRole("link", { name: "Find a squad" })).toHaveAttribute("href", "/squad-finder");
   await expect(page.getByText(/not affiliated with KRAFTON or Tencent Games/).first()).toBeVisible();
 });
 
@@ -64,7 +50,7 @@ test("mobile menu opens, lists all main links, and closes with Escape", async ({
   await page.getByRole("button", { name: "Open menu" }).click();
   const dialog = page.getByRole("dialog", { name: "Menu" });
   await expect(dialog).toBeVisible();
-  for (const label of ["Home", "Tournaments", "Sensitivity", "Gaming Guides", "News", "About Us", "Contact Us"]) {
+  for (const label of ["Home", "Tournaments", "Sensitivity", "Gaming Guides", "News", "About", "Contact Us"]) {
     await expect(dialog.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
   await waitForAnimationsToSettle(page); // sheet slide-in finished, as for a real user
