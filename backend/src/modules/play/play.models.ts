@@ -102,6 +102,8 @@ const roomSchema = new Schema(
     published: { type: Boolean, default: false },
     status: { type: String, enum: ["upcoming", "completed", "cancelled"], default: "upcoming" },
     completedAt: { type: Date },
+    /** Team-up auto-fill ran (1 hour before registration closes). */
+    autoFilledAt: { type: Date },
     /** Frozen at completion. */
     finalStandings: { type: Schema.Types.Mixed },
     createdBy: { type: Types.ObjectId, ref: "Admin" },
@@ -142,6 +144,12 @@ const entrySchema = new Schema(
     slot: { type: Number },
     status: { type: String, enum: ["confirmed", "waitlist", "withdrawn", "disqualified"], required: true },
     dqReason: { type: String, maxlength: 300 },
+    /** Team-up: the team has empty spots and is listed under "Teams looking for players". */
+    lookingForPlayers: { type: Boolean, default: false },
+    /** Team-up: requests to join are accepted without asking the captain. */
+    autoAccept: { type: Boolean, default: false },
+    /** Made by auto-fill from solo players ("Mix Squad 3"). */
+    autoTeam: { type: Boolean, default: false },
   },
   { timestamps: true },
 );
@@ -169,6 +177,36 @@ const rosterIdSchema = new Schema({
 rosterIdSchema.index({ room: 1, characterId: 1 }, { unique: true });
 rosterIdSchema.index({ entry: 1 });
 export const RoomRosterIdModel = model("RoomRosterId", rosterIdSchema);
+
+/** Team-up: a solo player asks to join a team with open spots in a room. */
+const roomJoinRequestSchema = new Schema(
+  {
+    room: { type: Types.ObjectId, ref: "CustomRoom", required: true },
+    entry: { type: Types.ObjectId, ref: "RoomEntry", required: true },
+    player: { type: Types.ObjectId, ref: "Player", required: true },
+    status: { type: String, enum: ["pending", "accepted", "declined", "cancelled", "expired"], default: "pending" },
+    answeredAt: { type: Date },
+  },
+  { timestamps: true },
+);
+roomJoinRequestSchema.index({ room: 1, player: 1 }, { unique: true, partialFilterExpression: { status: "pending" } });
+roomJoinRequestSchema.index({ entry: 1, status: 1 });
+export const RoomJoinRequestModel = model("RoomJoinRequest", roomJoinRequestSchema);
+
+/** Team-up: solo players waiting to be placed in a team by auto-fill. */
+const roomSoloSchema = new Schema(
+  {
+    room: { type: Types.ObjectId, ref: "CustomRoom", required: true },
+    player: { type: Types.ObjectId, ref: "Player", required: true },
+    languages: { type: [String], default: [] },
+    status: { type: String, enum: ["waiting", "placed", "left", "unplaced"], default: "waiting" },
+    entry: { type: Types.ObjectId, ref: "RoomEntry" },
+  },
+  { timestamps: true },
+);
+roomSoloSchema.index({ room: 1, player: 1 }, { unique: true });
+roomSoloSchema.index({ room: 1, status: 1, createdAt: 1 });
+export const RoomSoloModel = model("RoomSolo", roomSoloSchema);
 
 /** A captain's saved team, so the next registration is one tap. */
 export const SAVED_TEAMS_PER_PLAYER = 5;

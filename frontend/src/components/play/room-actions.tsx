@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Copy, KeyRound, Lock } from "lucide-react";
+import { CheckCircle2, Copy, KeyRound, Lock, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { formatDateTime } from "@/lib/format";
 import { errorText, playerFetch } from "@/lib/play/client";
 import { usePlayer } from "@/lib/play/context";
 import { MAP_LABEL, type MyRoomStatus, type RoomMode } from "@/lib/play/types";
+import { CaptainTeamupPanel } from "./room-teamup";
 import { TeamRegisterForm } from "./team-register-form";
 
 function CopyValue({ label, value }: { label: string; value: string }) {
@@ -62,9 +63,13 @@ export function RoomActions({ slug, mode, registration }: { slug: string; mode: 
     const id = setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, 60_000);
+    // Joining a team from "Need a team?" updates this box straight away.
+    const onChange = () => void load();
+    window.addEventListener("sgh:room-team-changed", onChange);
     return () => {
       clearTimeout(first);
       clearInterval(id);
+      window.removeEventListener("sgh:room-team-changed", onChange);
     };
   }, [me, load, mode]);
 
@@ -103,16 +108,34 @@ export function RoomActions({ slug, mode, registration }: { slug: string; mode: 
             {entry.status === "disqualified" && <Badge tone="danger">Disqualified</Badge>}
           </div>
           {entry.dqReason && <p className="text-sm text-danger">Reason: {entry.dqReason}</p>}
-          {entry.roster && entry.roster.length > 1 && (
+          {entry.roster && entry.roster.length > 0 && (
             <ul className="flex flex-col gap-1 rounded-md bg-surface-2 p-3 text-sm">
-              {entry.roster.map((r) => (
+              {entry.roster.map((r, i) => (
                 <li key={r.characterId} className="flex flex-wrap items-center justify-between gap-2">
-                  <span>{r.ign}{r.substitute && <span className="text-muted"> (sub)</span>}</span>
-                  <span className="font-mono text-xs text-muted">{r.characterId}</span>
+                  <span>{r.ign}{r.substitute && <span className="text-muted"> (sub)</span>}{i === 0 && <span className="text-muted"> (captain)</span>}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-mono text-xs text-muted">{r.characterId}</span>
+                    {entry.isCaptain && i > 0 && registration === "open" && (
+                      <button
+                        type="button"
+                        className="rounded p-1 text-subtle hover:text-danger"
+                        aria-label={`Remove ${r.ign}`}
+                        onClick={async () => {
+                          if (!confirm(`Remove ${r.ign} from your team?`)) return;
+                          await playerFetch(`/rooms/${slug}/entry/remove`, { method: "POST", body: { characterId: r.characterId } }).catch((e) => setMsg({ tone: "err", text: errorText(e) }));
+                          await load();
+                          router.refresh();
+                        }}
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
+          {entry.isCaptain && registration === "open" && mode !== "solo" && <CaptainTeamupPanel slug={slug} onChange={() => void load()} />}
           {entry.status === "confirmed" &&
             (status!.credentials.length ? (
               <div className="flex flex-col gap-3">

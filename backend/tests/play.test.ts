@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentPermissionFilter } from "../src/modules/admins/permissions.js";
 import { setGoogleVerifierForTests } from "../src/modules/play/player-auth.js";
-import { CoinTxModel, HeldPrizeModel, PlayerModel, RedemptionModel } from "../src/modules/play/play.models.js";
+import { CoinTxModel, HeldPrizeModel, PlayerModel, RedemptionModel, RoomEntryModel, RoomSoloModel } from "../src/modules/play/play.models.js";
 import { computeStandings } from "../src/modules/play/room.service.js";
 import { istDay } from "../src/modules/play/coins.service.js";
 import { createAdmin, freshIp, makeApp, signInWith2fa, type Agent } from "./helpers.js";
@@ -281,6 +281,80 @@ describe("Play: accounts, squads, custom rooms, coins, rewards", () => {
     const c2 = (await pcall(capt, "get", "/roster-claims")).body.data[0];
     expect((await pcall(capt, "post", "/roster-claims/reject").send({ entryId: c2.entryId, characterId: g2.characterId })).status).toBe(204);
     expect((await PlayerModel.findById(g2acc.id))!.coins).toBe(0);
+  });
+
+  it("team-up: teams with open spots, join requests (approve / auto-accept / decline), remove, solo list and auto-fill", async () => {
+    const admin = await owner();
+    const uid = () => `8${Date.now() % 1_000_000}${Math.floor(Math.random() * 1000)}`;
+    const ready = (sub: string) => signUp(sub, { ign: sub.toUpperCase(), characterId: uid() });
+    const room = (await acall(admin, "post", "/rooms").send(roomBody({ title: "Team Up Room", slotsTotal: 10 }))).body.data;
+    const reg = (a: PlayerAgent, slug: string, body: object) => pcall(a, "post", `/rooms/${slug}/register`).send(body);
+    const teamup = async (slug: string, a?: PlayerAgent) => (a ? await pcall(a, "get", `/rooms/${slug}/teamup`) : await request(app).get(`${P}/rooms/${slug}/teamup`).set("X-Forwarded-For", freshIp())).body.data;
+
+    const cap = await ready("tu_cap");
+    const mate = { ign: "TU_MATE", characterId: uid() };
+    expect((await reg(cap, room.slug, { teamName: "Owls", teammates: [mate] })).status).toBe(400); // not full, not looking
+    const r1 = await reg(cap, room.slug, { teamName: "Owls", teammates: [mate], findPlayers: true });
+    expect(r1.status, JSON.stringify(r1.body)).toBe(201);
+    let pub = await teamup(room.slug);
+    expect(pub.teams).toHaveLength(1);
+    expect(pub.teams[0]).toMatchObject({ teamName: "Owls", players: 2, spotsLeft: 2, autoAccept: false });
+    const entryId = pub.teams[0].entryId;
+
+    // Ask to join → captain approves.
+    const b = await ready("tu_b");
+    const jb = await pcall(b, "post", `/rooms/${room.slug}/teams/${entryId}/join`);
+    expect(jb.status, JSON.stringify(jb.body)).toBe(201);
+    expect(jb.body.data.status).toBe("pending");
+    expect((await pcall(b, "post", `/rooms/${room.slug}/teams/${entryId}/join`)).status).toBe(409); // one pending request per room
+    expect((await teamup(room.slug, b)).me.request).toMatchObject({ status: "pending" });
+    const reqs = (await pcall(cap, "get", `/rooms/${room.slug}/entry/requests`)).body.data;
+    expect(reqs.requests[0].player).toMatchObject({ name: "TU_B" });
+    expect((await pcall(b, "post", `/rooms/${room.slug}/entry/requests/${reqs.requests[0].id}/accept`)).status).toBe(404); // only the captain
+    expect((await pcall(cap, "post", `/rooms/${room.slug}/entry/requests/${reqs.requests[0].id}/accept`)).status).toBe(200);
+    expect((await pcall(b, "get", `/rooms/${room.slug}/me`)).body.data.entry).toMatchObject({ teamName: "Owls", isCaptain: false });
+    expect((await pcall(b, "post", `/rooms/${room.slug}/solo`).send({ languages: ["hi"] })).status).toBe(409); // already in a team
+
+    // Auto-accept fills the last spot; a full team leaves the list.
+    expect((await pcall(cap, "patch", `/rooms/${room.slug}/entry`).send({ autoAccept: true })).status).toBe(200);
+    const c = await ready("tu_c");
+    const jc = await pcall(c, "post", `/rooms/${room.slug}/teams/${entryId}/join`);
+    expect(jc.body.data.status).toBe("accepted");
+    pub = await teamup(room.slug);
+    expect(pub.teams).toEqual([]);
+    const d = await ready("tu_d");
+    expect((await pcall(d, "post", `/rooms/${room.slug}/teams/${entryId}/join`)).status).toBe(404);
+
+    // Captain removes a player before registration closes → spot opens again.
+    const cId = (await PlayerModel.findById(c.id))!.characterId!;
+    expect((await pcall(cap, "post", `/rooms/${room.slug}/entry/remove`).send({ characterId: cId })).status).toBe(204);
+    expect((await pcall(c, "get", `/rooms/${room.slug}/me`)).body.data.entry).toBeNull();
+    expect((await pcall(cap, "patch", `/rooms/${room.slug}/entry`).send({ lookingForPlayers: true, autoAccept: false })).status).toBe(200);
+    const jd = await pcall(d, "post", `/rooms/${room.slug}/teams/${entryId}/join`);
+    const dReq = (await pcall(cap, "get", `/rooms/${room.slug}/entry/requests`)).body.data.requests[0];
+    expect(jd.body.data.status).toBe("pending");
+    expect((await pcall(cap, "post", `/rooms/${room.slug}/entry/requests/${dReq.id}/decline`)).status).toBe(200);
+    expect((await teamup(room.slug, d)).me.request).toMatchObject({ status: "declined" });
+
+    // Solo list + auto-fill (room closing in 30 minutes, so auto-fill is due).
+    const soon = (await acall(admin, "post", "/rooms").send(roomBody({ title: "Auto Fill Room", slotsTotal: 10, registrationClosesAt: new Date(Date.now() + 30 * 60_000).toISOString(), matches: [{ map: "erangel", scheduledAt: new Date(Date.now() + 2 * hour).toISOString() }] }))).body.data;
+    const g = await ready("af_cap");
+    expect((await reg(g, soon.slug, { teamName: "Gappers", teammates: [], findPlayers: true })).status).toBe(201);
+    const solos = await Promise.all(["af1", "af2", "af3", "af4", "af5", "af6", "af7", "af8"].map(ready));
+    for (const s1 of solos) expect((await pcall(s1, "post", `/rooms/${soon.slug}/solo`).send({ languages: ["hi"] })).status).toBe(201);
+    expect((await teamup(soon.slug)).soloWaiting).toBe(0); // the public read ran the due auto-fill
+    const filled = await RoomEntryModel.find({ room: soon.id, status: "confirmed" });
+    const gappers = filled.find((e) => e.teamName === "Gappers")!;
+    expect(gappers.roster).toHaveLength(4);
+    const mix = filled.find((e) => e.teamName === "Mix Squad 1")!;
+    expect(mix.roster).toHaveLength(4);
+    expect(mix.autoTeam).toBe(true);
+    const unplaced = await RoomSoloModel.find({ room: soon.id, status: "unplaced" });
+    expect(unplaced).toHaveLength(1);
+    expect((await pcall(solos[7]!, "get", "/notifications")).body.data.items[0]).toMatchObject({ type: "room_team_unplaced" });
+    expect((await pcall(solos[0]!, "get", "/notifications")).body.data.items[0]).toMatchObject({ type: "room_team_placed", title: expect.stringContaining("Gappers") });
+    // Auto-fill runs once; the solo list is closed afterwards.
+    expect((await pcall(d, "post", `/rooms/${soon.slug}/solo`).send({ languages: ["hi"] })).status).toBe(409);
   });
 
   it("standings tiebreakers: total, then placement points, then kills, then last placement", () => {

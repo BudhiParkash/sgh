@@ -88,3 +88,17 @@ New admin pages:
 - Claims: when a player sets their Character ID and it matches a roster row from the last 30 days, the captain gets a notification and confirms/rejects (`GET /player/roster-claims`, `POST /roster-claims/confirm|reject`). Confirming links the account and pays any held prize.
 - Prizes for rows without an account are stored as `HeldPrize` (30 days) and credited on confirmation (`held:<id>` ledger key).
 - BGMI name + Character ID are asked in a small popup only when a feature needs them (`ensureBgmi()` in the player context). The Squad Finder Player Card is created automatically from the first post / Quick Match (`ensureProfile`).
+
+## Team-up in custom rooms (2026-12-03)
+
+Code: `backend/src/modules/play/room-teamup.ts`. Squad and duo rooms only.
+
+- **Teams with empty spots:** the captain registers with fewer players and ticks "Find players for the empty spots" (`findPlayers`, optional `autoAccept`). The team keeps its slot and appears under "Need a team?" on the room page (`GET /player/rooms/:slug/teamup`, public).
+- **Join a team:** a solo player taps "Ask to join" (`POST /rooms/:slug/teams/:entryId/join`). The captain accepts or declines (`/rooms/:slug/entry/requests/:id/accept|decline`), or the join is instant with auto-accept. One pending request per player per room. The roster-length condition makes the last spot safe when two players are accepted at once. Full teams leave the list.
+- **Solo list:** "Put me in any team" (`POST|DELETE /rooms/:slug/solo`, with languages).
+- **Auto-fill:** runs once per room, 1 hour before registration closes (worker job `room-autofill` every minute; the public team-up read also triggers it when due).
+  1. Solo players fill teams with empty spots, captain's language first.
+  2. The rest are grouped into new full teams ("Mix Squad N", `autoTeam`); the longest-waiting player is captain.
+  3. Anyone left over is told "not enough players".
+- Captains can remove a player (`POST /rooms/:slug/entry/remove`) and switch listing / auto-accept (`PATCH /rooms/:slug/entry`) until registration closes.
+- Notifications: `room_join_request`, `room_join_accepted`, `room_join_declined`, `room_team_placed`, `room_team_unplaced`.

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Popover as P } from "radix-ui";
-import { BadgeCheck, Bell, Coins, HeartHandshake, ShieldX, UserCheck, UserPlus, UserX, Zap } from "lucide-react";
+import { BadgeCheck, Bell, Coins, HeartHandshake, ShieldX, UserCheck, UserPlus, Users, UserX, Zap } from "lucide-react";
 import { playerFetch } from "@/lib/play/client";
 import type { PlayerNotification } from "@/lib/play/types";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,11 @@ const ICON: Record<PlayerNotification["type"], typeof Bell> = {
   roster_claim: UserPlus,
   roster_confirmed: UserCheck,
   roster_rejected: UserX,
+  room_join_request: UserPlus,
+  room_join_accepted: UserCheck,
+  room_join_declined: UserX,
+  room_team_placed: Users,
+  room_team_unplaced: UserX,
 };
 const POLL_MS = 60_000;
 

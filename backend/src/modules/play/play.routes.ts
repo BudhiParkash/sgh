@@ -14,6 +14,7 @@ import { finderCleanupForPlayer, finderPlayerRoutes } from "./finder.routes.js";
 import { finderPhase3PlayerRoutes } from "./finder.phase3.js";
 import { notificationRoutes } from "./notifications.js";
 import { openRosterClaims, rosterRoutes, saveTeam } from "./roster.js";
+import { teamupRoutes, teamupSettled } from "./room-teamup.js";
 import { currentStreak, dailyStatus, debit, playConfig, spin } from "./coins.service.js";
 import {
   clearPlayerCookie,
@@ -137,6 +138,8 @@ const registerSchema = z.object({
   teammates: z.array(rosterPlayer).max(3).optional(),
   substitutePlayer: rosterPlayer.optional(),
   saveTeam: z.boolean().default(true),
+  findPlayers: z.boolean().default(false),
+  autoAccept: z.boolean().default(false),
   // Older form: one of the captain's squads.
   squadId: objectId.optional(),
   playerIds: z.array(objectId).max(4).optional(),
@@ -179,6 +182,7 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
   r.use("/finder", finderPhase3PlayerRoutes(redis, auth));
   r.use("/notifications", notificationRoutes(auth));
   r.use("/", rosterRoutes(auth));
+  r.use("/", teamupRoutes(redis, auth));
   r.post("/auth/logout", async (req, res) => {
     if (req.playerSessionId) await store.destroy(req.playerSessionId, req.playerSession?.playerId);
     clearPlayerCookie(res);
@@ -379,6 +383,8 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
     const room = await loadRoom(String(req.params.slug));
     const body = v<z.infer<typeof registerSchema>>(req.valid.body);
     const entry = await register(room, req.player!._id, body);
+    // Players on this team leave the room's solo list and drop other join requests.
+    for (const pid of [...entry.players, ...(entry.substitute ? [entry.substitute] : [])]) await teamupSettled(room, pid, entry._id);
     if (!body.squadId && body.saveTeam && body.teammates?.length) {
       await saveTeam(req.player!._id, { name: entry.teamName, tag: entry.teamTag ?? "", players: [...body.teammates, ...(body.substitutePlayer ? [body.substitutePlayer] : [])] });
     }

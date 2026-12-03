@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CalendarDays, Coins, Crown, Map as MapIcon, Radio, UserPlus, Users } from "lucide-react";
 import { RoomActions } from "@/components/play/room-actions";
 import { RoomStateBadge } from "@/components/play/room-card";
+import { RoomTeamUp } from "@/components/play/room-teamup";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
@@ -169,6 +170,8 @@ export default async function RoomPage({ params }: { params: Promise<{ slug: str
             </section>
           )}
 
+          {room.mode !== "solo" && room.status === "upcoming" && room.registration === "open" && <RoomTeamUp slug={room.slug} />}
+
           <section aria-labelledby="teams-h">
             <h2 id="teams-h" className="mb-3 flex items-center gap-2 text-xl font-bold"><Users className="size-5" aria-hidden="true" /> Teams ({room.slotsFilled}/{room.slotsTotal})</h2>
             {room.entries.length ? (
@@ -198,9 +201,9 @@ export default async function RoomPage({ params }: { params: Promise<{ slug: str
           <RoomActions slug={room.slug} mode={room.mode} registration={room.registration} />
           {room.mode !== "solo" && room.registration !== "closed" && room.status === "upcoming" && (
             <Card className="flex flex-col gap-3 p-5 text-sm">
-              <h2 className="flex items-center gap-2 text-lg font-bold"><UserPlus className="size-5 text-primary" aria-hidden="true" /> No full squad?</h2>
-              <p className="text-muted">Find teammates for this room on Squad Finder. Once you&apos;re in the same squad, the captain registers it here.</p>
-              <Button asChild variant="secondary"><Link href={`/squad-finder?room=${encodeURIComponent(room.slug)}`}>Find teammates for this room</Link></Button>
+              <h2 className="flex items-center gap-2 text-lg font-bold"><UserPlus className="size-5 text-primary" aria-hidden="true" /> Team not full?</h2>
+              <p className="text-muted">Captains: register anyway and tick &ldquo;Find players for the empty spots&rdquo;. Solo players: use &ldquo;Need a team?&rdquo; on this page — we put everyone into teams 1 hour before registration closes.</p>
+              <Button asChild variant="ghost" size="sm" className="self-start"><Link href={`/squad-finder?room=${encodeURIComponent(room.slug)}`}>Or find regular teammates on Squad Finder</Link></Button>
             </Card>
           )}
           <Card className="flex flex-col gap-3 p-5 text-sm">

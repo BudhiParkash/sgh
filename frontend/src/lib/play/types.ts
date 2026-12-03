@@ -246,7 +246,7 @@ export interface Teammate {
 
 export interface PlayerNotification {
   id: string;
-  type: "finder_request" | "finder_accepted" | "finder_declined" | "finder_endorsed" | "coins_bonus" | "quick_match_found" | "tier_verified" | "tier_rejected" | "roster_claim" | "roster_confirmed" | "roster_rejected";
+  type: "finder_request" | "finder_accepted" | "finder_declined" | "finder_endorsed" | "coins_bonus" | "quick_match_found" | "tier_verified" | "tier_rejected" | "roster_claim" | "roster_confirmed" | "roster_rejected" | "room_join_request" | "room_join_accepted" | "room_join_declined" | "room_team_placed" | "room_team_unplaced";
   title: string;
   body: string;
   link: string;
@@ -306,4 +306,33 @@ export interface RosterClaim {
   row: { ign: string; characterId: string; substitute: boolean };
   claimant: { name: string; avatarUrl: string };
   at: string;
+}
+
+export interface TeamupCaptain {
+  name: string;
+  avatarUrl: string;
+  tier: string;
+  tierVerified: boolean;
+  languages: string[];
+  mic: boolean;
+}
+export interface RoomTeamup {
+  size: number;
+  registration: "not_open" | "open" | "closed";
+  autoFillAt: string;
+  autoFilled: boolean;
+  soloWaiting: number;
+  teams: { entryId: string; teamName: string; teamTag: string; status: "confirmed" | "waitlist"; players: number; spotsLeft: number; autoAccept: boolean; captain: TeamupCaptain }[];
+  me: {
+    /** Already in a team in this room. */
+    inTeam: boolean;
+    request: { id: string; entryId: string; status: "pending" | "accepted" | "declined" | "cancelled" | "expired" } | null;
+    solo: { status: "waiting" | "placed" | "left" | "unplaced"; entryId: string | null } | null;
+  } | null;
+}
+export interface TeamJoinRequests {
+  lookingForPlayers: boolean;
+  autoAccept: boolean;
+  spotsLeft: number;
+  requests: { id: string; createdAt: string; player: TeamupCaptain & { id: string; roles: string[] } }[];
 }

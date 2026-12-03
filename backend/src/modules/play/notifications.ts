@@ -9,7 +9,7 @@ import { v, validate } from "../../middleware/validate.js";
  * On-site notifications for players (bell in the header). Kept generic so other Play features can use it.
  * Rows expire automatically after 60 days.
  */
-export const NOTIFICATION_TYPES = ["finder_request", "finder_accepted", "finder_declined", "finder_endorsed", "coins_bonus", "quick_match_found", "tier_verified", "tier_rejected", "roster_claim", "roster_confirmed", "roster_rejected"] as const;
+export const NOTIFICATION_TYPES = ["finder_request", "finder_accepted", "finder_declined", "finder_endorsed", "coins_bonus", "quick_match_found", "tier_verified", "tier_rejected", "roster_claim", "roster_confirmed", "roster_rejected", "room_join_request", "room_join_accepted", "room_join_declined", "room_team_placed", "room_team_unplaced"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 const notificationSchema = new Schema(

@@ -41,6 +41,9 @@ export interface RegisterInput {
   teamTag?: string;
   teammates?: RosterPlayerInput[];
   substitutePlayer?: RosterPlayerInput;
+  /** Team-up: register with empty spots and list the team under "Teams looking for players". */
+  findPlayers?: boolean;
+  autoAccept?: boolean;
   /** Older form: register one of the captain's squads (every member has an account). */
   squadId?: string;
   playerIds?: string[];
@@ -81,8 +84,12 @@ async function rosterFromSquad(room: Room, captainId: Types.ObjectId, input: Reg
 async function rosterFromForm(room: Room, captain: InstanceType<typeof PlayerModel>, input: RegisterInput, size: number) {
   if (!captain.ign || !captain.characterId) throw badRequest("Add your BGMI name and Character ID first.");
   const teammates = (input.teammates ?? []).map((t) => ({ ign: t.ign.trim(), characterId: t.characterId.trim() }));
-  if (teammates.length !== size - 1) throw badRequest(size === 1 ? "Solo rooms are just you." : `Add ${size - 1} teammates for ${room.mode}.`);
+  if (size === 1 && teammates.length) throw badRequest("Solo rooms are just you.");
+  if (input.findPlayers ? teammates.length > size - 1 : teammates.length !== size - 1) {
+    throw badRequest(`Add ${size - 1} teammates for ${room.mode}, or tick "Find players for the empty spots".`);
+  }
   if (input.substitutePlayer && room.mode !== "squad") throw badRequest("Substitutes are only for squad rooms.");
+  if (input.substitutePlayer && teammates.length < size - 1) throw badRequest("Fill the main spots before adding a substitute.");
   const typed = [...teammates.map((t) => ({ ...t, substitute: false })), ...(input.substitutePlayer ? [{ ign: input.substitutePlayer.ign.trim(), characterId: input.substitutePlayer.characterId.trim(), substitute: true }] : [])];
   typed.forEach((t, i) => {
     const label = t.substitute ? "Substitute" : `Player ${i + 2}`;
@@ -127,6 +134,8 @@ export async function register(room: Room, captainId: Types.ObjectId, input: Reg
     substitute: linked.find((r) => r.substitute)?.player,
     roster: team.rows,
     status: "waitlist",
+    lookingForPlayers: Boolean(!input.squadId && input.findPlayers && team.rows.filter((r) => !r.substitute).length < size),
+    autoAccept: Boolean(input.autoAccept),
   });
   const undo = () => Promise.all([RoomEntryMemberModel.deleteMany({ entry: entry._id }), RoomRosterIdModel.deleteMany({ entry: entry._id }), RoomEntryModel.deleteOne({ _id: entry._id })]);
   try {

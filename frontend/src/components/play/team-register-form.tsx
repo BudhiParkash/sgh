@@ -24,6 +24,8 @@ export function TeamRegisterForm({ slug, mode, onDone }: { slug: string; mode: R
   const [rows, setRows] = useState<RosterPlayer[]>(() => Array.from({ length: size - 1 }, () => ({ ...EMPTY })));
   const [sub, setSub] = useState<RosterPlayer>({ ...EMPTY });
   const [saveTeam, setSaveTeam] = useState(true);
+  const [findPlayers, setFindPlayers] = useState(false);
+  const [autoAccept, setAutoAccept] = useState(false);
   const [saved, setSaved] = useState<SavedTeam[]>([]);
   const [squads, setSquads] = useState<Squad[]>([]);
   const [busy, setBusy] = useState(false);
@@ -66,7 +68,16 @@ export function TeamRegisterForm({ slug, mode, onDone }: { slug: string; mode: R
           const body =
             size === 1
               ? { teammates: [] }
-              : { teamName, teamTag: tag, teammates: rows, ...(mode === "squad" && sub.ign && sub.characterId && { substitutePlayer: sub }), saveTeam };
+              : {
+                  teamName,
+                  teamTag: tag,
+                  // With "find players", empty rows are left for players who join from the room page.
+                  teammates: findPlayers ? rows.filter((r) => r.ign.trim() && r.characterId) : rows,
+                  ...(mode === "squad" && sub.ign && sub.characterId && { substitutePlayer: sub }),
+                  saveTeam,
+                  findPlayers,
+                  autoAccept: findPlayers && autoAccept,
+                };
           const r = await playerFetch<{ status: string; slot: number | null }>(`/rooms/${slug}/register`, { method: "POST", body });
           onDone(r.status === "confirmed" ? `You're in! Slot #${r.slot}. Share the room page with your team.` : "The room is full — you're on the waitlist and move up automatically if a slot frees.");
         } catch (x) {
@@ -104,8 +115,8 @@ export function TeamRegisterForm({ slug, mode, onDone }: { slug: string; mode: R
         </li>
         {rows.map((r, i) => (
           <li key={i} className="grid grid-cols-[1fr_1fr] gap-2">
-            <Input aria-label={`Player ${i + 2} BGMI name`} placeholder={`Player ${i + 2} BGMI name`} value={r.ign} onChange={(e) => setRow(i, "ign", e.target.value)} maxLength={30} required />
-            <Input aria-label={`Player ${i + 2} Character ID`} placeholder="Character ID" inputMode="numeric" pattern="\d{6,15}" value={r.characterId} onChange={(e) => setRow(i, "characterId", e.target.value)} maxLength={15} required />
+            <Input aria-label={`Player ${i + 2} BGMI name`} placeholder={findPlayers ? `Player ${i + 2} (or leave empty)` : `Player ${i + 2} BGMI name`} value={r.ign} onChange={(e) => setRow(i, "ign", e.target.value)} maxLength={30} required={!findPlayers} />
+            <Input aria-label={`Player ${i + 2} Character ID`} placeholder="Character ID" inputMode="numeric" pattern="\d{6,15}" value={r.characterId} onChange={(e) => setRow(i, "characterId", e.target.value)} maxLength={15} required={!findPlayers || Boolean(r.ign.trim())} />
           </li>
         ))}
         {mode === "squad" && (
@@ -115,6 +126,17 @@ export function TeamRegisterForm({ slug, mode, onDone }: { slug: string; mode: R
           </li>
         )}
       </ol>
+      {size > 1 && (
+        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <label className="flex items-center gap-3 text-sm font-medium"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={findPlayers} onChange={(e) => setFindPlayers(e.target.checked)} /> Short of players? Find players for the empty spots</label>
+          {findPlayers && (
+            <>
+              <p className="text-xs text-muted">Leave empty rows blank. Your team is listed on this room page and solo players can ask to join. You keep your slot either way.</p>
+              <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={autoAccept} onChange={(e) => setAutoAccept(e.target.checked)} /> Accept players automatically (don&apos;t ask me)</label>
+            </>
+          )}
+        </div>
+      )}
       {size > 1 && <CharacterIdHelp />}
       {size > 1 && (
         <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="size-5 accent-[var(--primary)]" checked={saveTeam} onChange={(e) => setSaveTeam(e.target.checked)} /> Save this team for next time</label>
