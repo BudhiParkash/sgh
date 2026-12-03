@@ -13,6 +13,7 @@ import { toMediaRef } from "../media/media.service.js";
 import { finderCleanupForPlayer, finderPlayerRoutes } from "./finder.routes.js";
 import { finderPhase3PlayerRoutes } from "./finder.phase3.js";
 import { notificationRoutes } from "./notifications.js";
+import { openRosterClaims, rosterRoutes, saveTeam } from "./roster.js";
 import { currentStreak, dailyStatus, debit, playConfig, spin } from "./coins.service.js";
 import {
   clearPlayerCookie,
@@ -128,7 +129,19 @@ const profileSchema = z.object({
   characterId: z.string().trim().regex(/^\d{6,15}$/, "BGMI Character ID is 6–15 digits (Profile → Basic info in BGMI)").optional(),
 });
 const squadSchema = z.object({ name: z.string().trim().min(2).max(40), tag: z.string().trim().regex(/^[A-Za-z0-9]{2,5}$/, "Tag: 2–5 letters or numbers") });
-const registerSchema = z.object({ squadId: objectId.optional(), playerIds: z.array(objectId).max(4).optional(), substituteId: objectId.optional() });
+const rosterPlayer = z.object({ ign: z.string().trim().min(2, "Enter their BGMI name").max(30), characterId: z.string().trim().regex(/^\d{6,15}$/, "Character ID is 6–15 digits") });
+const registerSchema = z.object({
+  // Simple form: the captain types the team (teammates don't need an account).
+  teamName: z.string().trim().max(40).optional(),
+  teamTag: z.string().trim().max(5).optional(),
+  teammates: z.array(rosterPlayer).max(3).optional(),
+  substitutePlayer: rosterPlayer.optional(),
+  saveTeam: z.boolean().default(true),
+  // Older form: one of the captain's squads.
+  squadId: objectId.optional(),
+  playerIds: z.array(objectId).max(4).optional(),
+  substituteId: objectId.optional(),
+});
 
 export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
   const r = Router();
@@ -165,6 +178,7 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
   r.use("/finder", finderPlayerRoutes(redis, auth));
   r.use("/finder", finderPhase3PlayerRoutes(redis, auth));
   r.use("/notifications", notificationRoutes(auth));
+  r.use("/", rosterRoutes(auth));
   r.post("/auth/logout", async (req, res) => {
     if (req.playerSessionId) await store.destroy(req.playerSessionId, req.playerSession?.playerId);
     clearPlayerCookie(res);
@@ -176,6 +190,7 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
   r.patch("/me", auth, validate({ body: profileSchema }), async (req, res) => {
     const body = v<z.infer<typeof profileSchema>>(req.valid.body);
     const p = req.player!;
+    const idChanged = Boolean(body.characterId) && body.characterId !== (p.characterId ?? "");
     if (body.characterId !== undefined && body.characterId !== (p.characterId ?? "") && p.characterIdLockedAt) throw conflict("Your Character ID is locked after a reward redemption. Contact support to change it.");
     if (body.characterId && (await PlayerModel.exists({ characterId: body.characterId, _id: { $ne: p._id } }))) throw conflict("That Character ID is already linked to another account.");
     p.set(body);
@@ -185,6 +200,8 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
       if ((e as { code?: number }).code === 11000) throw conflict("That Character ID is already linked to another account.");
       throw e;
     }
+    // A captain may already have typed this player into a team: ask that captain to confirm.
+    if (idChanged) await openRosterClaims(p);
     ok(res, meDto(p));
   });
 
@@ -345,14 +362,26 @@ export function playerRoutes(redis: Redis, store: PlayerSessionStore): Router {
     const entry = m ? await RoomEntryModel.findById(m.entry) : null;
     ok(res, {
       registration: registrationState(room),
-      entry: entry && { id: entry.id, status: entry.status, slot: entry.slot ?? null, teamName: entry.teamName, isCaptain: entry.captain.equals(req.player!._id), dqReason: entry.dqReason },
+      entry: entry && {
+        id: entry.id,
+        status: entry.status,
+        slot: entry.slot ?? null,
+        teamName: entry.teamName,
+        isCaptain: entry.captain.equals(req.player!._id),
+        dqReason: entry.dqReason,
+        roster: (entry.roster ?? []).map((x) => ({ ign: x.ign, characterId: x.characterId, substitute: x.substitute, hasAccount: Boolean(x.player), claimPending: Boolean(x.claim?.player && !x.player) })),
+      },
       credentials: entry?.status === "confirmed" ? revealedCredentials(room) : [],
       revealMinutes: room.revealMinutes,
     });
   });
   r.post("/rooms/:slug/register", auth, rateLimit(redis, { name: "room-register", points: 20, durationSec: 3600, key: (req) => req.playerSession!.playerId }), validate({ body: registerSchema }), async (req, res) => {
     const room = await loadRoom(String(req.params.slug));
-    const entry = await register(room, req.player!._id, v<z.infer<typeof registerSchema>>(req.valid.body));
+    const body = v<z.infer<typeof registerSchema>>(req.valid.body);
+    const entry = await register(room, req.player!._id, body);
+    if (!body.squadId && body.saveTeam && body.teammates?.length) {
+      await saveTeam(req.player!._id, { name: entry.teamName, tag: entry.teamTag ?? "", players: [...body.teammates, ...(body.substitutePlayer ? [body.substitutePlayer] : [])] });
+    }
     await revalidateTags(roomTags(room.slug));
     created(res, { id: entry.id, status: entry.status, slot: entry.slot ?? null, teamName: entry.teamName });
   });

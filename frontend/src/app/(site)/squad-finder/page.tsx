@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { IdCard, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { ShieldCheck, UserPlus, Users, Zap } from "lucide-react";
 import { FinderClient } from "@/components/play/finder-client";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { Card } from "@/components/ui/card";
@@ -42,9 +42,9 @@ export default function SquadFinderPage() {
 
       <ul className="mb-10 grid gap-3 sm:grid-cols-3" aria-label="How it works">
         {[
-          { icon: IdCard, t: "1. Make your Player Card", d: "Roles, tier, languages, play time and mic. Takes a minute." },
-          { icon: UserPlus, t: "2. Post or request", d: "Say you need a squad, or that your squad needs players. Ask to join posts that fit you." },
-          { icon: Users, t: "3. Squad up", d: "Accepted? You're in the same squad here — add each other in BGMI and play, or join a custom room together." },
+          { icon: Zap, t: "1. Quick Match", d: "Pick a mode and language. We put you in a squad of 4 automatically." },
+          { icon: UserPlus, t: "2. Or browse the board", d: "Ask to join a squad with open spots, or post that you need one." },
+          { icon: Users, t: "3. Play together", d: "Copy each other's Character IDs, add each other in BGMI, and join a custom room as a team." },
         ].map((s) => (
           <li key={s.t}>
             <Card className="h-full p-4">

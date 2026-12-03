@@ -27,7 +27,7 @@ import {
 } from "./finder.config.js";
 import { EndorsementModel, GamerProfileModel, JoinRequestModel, LfgPostModel, PlayerBlockModel, PlayerReportModel, SquadMessageModel, TierVerificationModel } from "./finder.models.js";
 import { phase3CleanupForPlayer } from "./finder.phase3.js";
-import { areSquadMates, blockedIds, endorsementSummary, firstMatchBonus, isBlockedEitherWay, squadMates, type EndorsementCount } from "./finder.service.js";
+import { areSquadMates, blockedIds, endorsementSummary, ensureProfile, firstMatchBonus, isBlockedEitherWay, squadMates, type EndorsementCount } from "./finder.service.js";
 import { eraseNotifications, notify } from "./notifications.js";
 import { publicPlayerName, type PlayerSessionStore } from "./player-auth.js";
 import { CoinTxModel, PlayerModel, RoomModel, SquadModel, SQUAD_MAX_MEMBERS, SQUADS_PER_PLAYER } from "./play.models.js";
@@ -246,11 +246,10 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
 
   const loadProfile = (player: Types.ObjectId, game: string) => GamerProfileModel.findOne({ player, game });
   /** Posting and requesting need a complete identity so teammates can add each other in-game. */
-  const requireReady = async (p: Player, game: string) => {
-    if (!p.ign || !p.characterId) throw badRequest("Add your BGMI name and Character ID in your account first — your squad needs them to add you in-game.");
-    const prof = await loadProfile(p._id, game);
-    if (!prof) throw badRequest("Create your Player Card first.");
-    return prof;
+  /** Teammates need your BGMI name + Character ID to add you in-game; the Player Card is created automatically. */
+  const requireReady = async (p: Player, game: string, hint: Parameters<typeof ensureProfile>[2] = {}) => {
+    if (!p.ign || !p.characterId) throw badRequest("Add your BGMI name and Character ID first — your squad needs them to add you in-game.");
+    return ensureProfile(p._id, game, hint);
   };
 
   // Player card
@@ -317,7 +316,12 @@ export function finderPlayerRoutes(redis: Redis, auth: RequestHandler): Router {
     if (!parsed.success) throw badRequest("Please check the highlighted fields.", parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
     const b = parsed.data;
     const p = req.player!;
-    const prof = await requireReady(p, game);
+    const prof = await requireReady(p, game, {
+      languages: b.languages,
+      modes: b.modes,
+      ...(b.kind === "player_needs_squad" && { roles: b.roles, playTimes: b.playTimes, tier: b.tier, mic: b.mic }),
+      ...(b.perspective && { perspectives: [b.perspective] }),
+    });
     if ((await LfgPostModel.countDocuments({ author: p._id, ...openFilter() })) >= FINDER_LIMITS.openPostsPerPlayer) throw conflict(`You can have ${FINDER_LIMITS.openPostsPerPlayer} open posts at a time. Close one first.`);
     if (b.womenOnly && prof.gender !== "woman") throw forbidden("Women-only posts are for players whose Player Card says Woman.");
     let expiresAt = new Date(Date.now() + b.hours * HOUR);

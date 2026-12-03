@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { MessageCircle, ThumbsUp, Users } from "lucide-react";
+import { Check, Copy, MessageCircle, ThumbsUp, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,6 +49,25 @@ function TeammateRow({ t, opts, onSaved }: { t: Teammate; opts: FinderOptions; o
   );
 }
 
+/** Character ID with a copy button (to add each other as friends in BGMI). */
+function CopyId({ id, name }: { id: string; name: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="flex shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2 py-1 font-mono text-xs hover:border-primary/60"
+      aria-label={`Copy ${name}'s Character ID ${id}`}
+      onClick={async () => {
+        await navigator.clipboard.writeText(id).catch(() => undefined);
+        setDone(true);
+        setTimeout(() => setDone(false), 1500);
+      }}
+    >
+      {id} {done ? <Check className="size-3.5 text-success" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+    </button>
+  );
+}
+
 /** Squad-mates the player can endorse. Endorsements show on their Player Card. */
 export function FinderTeammates({ opts }: { opts: FinderOptions }) {
   const [list, setList] = useState<Teammate[] | null>(null);
@@ -81,10 +100,18 @@ export function FinderTeammates({ opts }: { opts: FinderOptions }) {
               <li key={s.id}>
                 <Card className="flex h-full flex-col gap-3 p-4">
                   <p className="flex items-center gap-2 font-semibold"><Users className="size-4 text-primary" aria-hidden="true" /><span className="text-muted">[{s.tag}]</span> {s.name}</p>
-                  <p className="text-sm text-muted">{s.members.map((m) => m.name).join(", ")}</p>
+                  <ul className="flex flex-col gap-1.5">
+                    {s.members.map((m) => (
+                      <li key={m.id} className="flex items-center justify-between gap-2 text-sm">
+                        <span className="min-w-0 truncate">{m.ign || m.name}</span>
+                        {m.characterId ? <CopyId id={m.characterId} name={m.ign || m.name} /> : <span className="text-xs text-subtle">no ID yet</span>}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-subtle">Copy an ID → in BGMI tap Add friend → paste.</p>
                   <div className="mt-auto flex flex-wrap gap-2">
                     <Button size="sm" onClick={() => setChat(s)}><MessageCircle aria-hidden="true" /> Squad chat</Button>
-                    <Button size="sm" variant="ghost" asChild><Link href="/account#squads">BGMI IDs</Link></Button>
+                    <Button size="sm" variant="secondary" asChild><Link href="/custom-rooms#rooms">Play a room</Link></Button>
                   </div>
                 </Card>
               </li>

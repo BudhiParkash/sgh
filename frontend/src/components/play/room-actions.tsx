@@ -7,11 +7,11 @@ import { CheckCircle2, Copy, KeyRound, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Select } from "@/components/ui/field";
 import { formatDateTime } from "@/lib/format";
 import { errorText, playerFetch } from "@/lib/play/client";
 import { usePlayer } from "@/lib/play/context";
-import { MAP_LABEL, ROOM_MODE_SIZE, type MyRoomStatus, type RoomMode, type Squad } from "@/lib/play/types";
+import { MAP_LABEL, type MyRoomStatus, type RoomMode } from "@/lib/play/types";
+import { TeamRegisterForm } from "./team-register-form";
 
 function CopyValue({ label, value }: { label: string; value: string }) {
   const [done, setDone] = useState(false);
@@ -43,13 +43,8 @@ export function RoomActions({ slug, mode, registration }: { slug: string; mode: 
   const { me, ready, openSignIn } = usePlayer();
   const router = useRouter();
   const [status, setStatus] = useState<MyRoomStatus | null>(null);
-  const [squads, setSquads] = useState<Squad[] | null>(null);
-  const [squadId, setSquadId] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [sub, setSub] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const size = ROOM_MODE_SIZE[mode];
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -67,31 +62,11 @@ export function RoomActions({ slug, mode, registration }: { slug: string; mode: 
     const id = setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, 60_000);
-    if (mode !== "solo") void playerFetch<Squad[]>("/squads").then((s) => setSquads(s.filter((x) => x.isCaptain))).catch(() => setSquads([]));
     return () => {
       clearTimeout(first);
       clearInterval(id);
     };
   }, [me, load, mode]);
-
-  const squad = squads?.find((s) => s.id === squadId);
-  const profileReady = Boolean(me?.ign && me?.characterId);
-
-  const submit = async () => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      const body = mode === "solo" ? {} : { squadId, playerIds: picked, ...(sub && { substituteId: sub }) };
-      const r = await playerFetch<{ status: string; slot: number | null }>(`/rooms/${slug}/register`, { method: "POST", body });
-      setMsg({ tone: "ok", text: r.status === "confirmed" ? `You're in! Slot #${r.slot}.` : "The room is full — you're on the waitlist and will move up automatically if a slot frees." });
-      await load();
-      router.refresh();
-    } catch (e) {
-      setMsg({ tone: "err", text: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const withdraw = async () => {
     if (!confirm("Withdraw your team from this room?")) return;
@@ -128,6 +103,16 @@ export function RoomActions({ slug, mode, registration }: { slug: string; mode: 
             {entry.status === "disqualified" && <Badge tone="danger">Disqualified</Badge>}
           </div>
           {entry.dqReason && <p className="text-sm text-danger">Reason: {entry.dqReason}</p>}
+          {entry.roster && entry.roster.length > 1 && (
+            <ul className="flex flex-col gap-1 rounded-md bg-surface-2 p-3 text-sm">
+              {entry.roster.map((r) => (
+                <li key={r.characterId} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{r.ign}{r.substitute && <span className="text-muted"> (sub)</span>}</span>
+                  <span className="font-mono text-xs text-muted">{r.characterId}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {entry.status === "confirmed" &&
             (status!.credentials.length ? (
               <div className="flex flex-col gap-3">
@@ -151,75 +136,16 @@ export function RoomActions({ slug, mode, registration }: { slug: string; mode: 
         </>
       ) : registration !== "open" ? (
         <p className="text-sm text-muted">{registration === "not_open" ? "Registration hasn't opened yet." : "Registration is closed for this room."}</p>
-      ) : !profileReady ? (
-        <>
-          <p className="text-sm text-muted">Add your BGMI in-game name and Character ID to your profile before registering.</p>
-          <Button asChild><Link href="/account">Complete my profile</Link></Button>
-        </>
-      ) : mode === "solo" ? (
-        <Button onClick={submit} loading={busy}>Register (solo)</Button>
-      ) : squads === null ? (
-        <p className="text-sm text-muted">Loading your squads…</p>
-      ) : squads.length === 0 ? (
-        <>
-          <p className="text-sm text-muted">Only a squad captain can register. Create a squad and invite your teammates first.</p>
-          <Button asChild><Link href="/account#squads">Create a squad</Link></Button>
-        </>
       ) : (
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
+        <TeamRegisterForm
+          slug={slug}
+          mode={mode}
+          onDone={async (text) => {
+            setMsg({ tone: "ok", text });
+            await load();
+            router.refresh();
           }}
-        >
-          <label className="text-sm font-medium" htmlFor="squad-pick">Squad</label>
-          <Select
-            id="squad-pick"
-            value={squadId}
-            onChange={(e) => {
-              setSquadId(e.target.value);
-              setPicked([]);
-              setSub("");
-            }}
-            required
-          >
-            <option value="">Choose your squad</option>
-            {squads.map((s) => (
-              <option key={s.id} value={s.id}>[{s.tag}] {s.name}</option>
-            ))}
-          </Select>
-          {squad && (
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-1 text-sm font-medium">Pick {size} players ({picked.length}/{size})</legend>
-              {squad.members.map((m) => (
-                <label key={m.id} className="flex items-center gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-[var(--color-primary)]"
-                    checked={picked.includes(m.id)}
-                    disabled={!m.ready || (!picked.includes(m.id) && picked.length >= size) || sub === m.id}
-                    onChange={(e) => setPicked((p) => (e.target.checked ? [...p, m.id] : p.filter((x) => x !== m.id)))}
-                  />
-                  <span>{m.name}{m.captain && " (captain)"}</span>
-                  {!m.ready && <Badge tone="warning">needs Character ID</Badge>}
-                </label>
-              ))}
-              {mode === "squad" && (
-                <>
-                  <label className="mt-2 text-sm font-medium" htmlFor="sub-pick">Substitute (optional)</label>
-                  <Select id="sub-pick" value={sub} onChange={(e) => setSub(e.target.value)}>
-                    <option value="">No substitute</option>
-                    {squad.members.filter((m) => m.ready && !picked.includes(m.id)).map((m) => (
-                      <option key={m.id} value={m.id}>{m.name}</option>
-                    ))}
-                  </Select>
-                </>
-              )}
-            </fieldset>
-          )}
-          <Button type="submit" loading={busy} disabled={!squad || picked.length !== size}>Register squad</Button>
-        </form>
+        />
       )}
       {msg && <p role="status" className={msg.tone === "ok" ? "text-sm text-success" : "text-sm text-danger"}>{msg.text}</p>}
       <p className="text-xs text-subtle">Free entry. By registering you agree to the <Link href="/legal/custom-room-rules" className="underline">Custom Room Rules</Link>.</p>

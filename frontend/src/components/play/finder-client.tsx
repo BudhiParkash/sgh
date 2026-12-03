@@ -13,7 +13,7 @@ import type { GamerProfile, RoomDetail } from "@/lib/play/types";
 import { FinderBoard } from "./finder-board";
 import { PlayerCardForm } from "./finder-card-form";
 import { FinderMine, type RoomContext } from "./finder-mine";
-import { EndorsementBadges, useFinderOptions } from "./finder-shared";
+import { DEFAULT_PROFILE, EndorsementBadges, useFinderOptions } from "./finder-shared";
 import { QuickMatchCard } from "./finder-quick";
 import { FinderTeammates } from "./finder-teammates";
 import { TierVerifyCard } from "./finder-tier-verify";
@@ -33,7 +33,7 @@ function setQuery(patch: Record<string, string | null>) {
 
 export function FinderClient() {
   const opts = useFinderOptions();
-  const { me, ready, openSignIn } = usePlayer();
+  const { me, ready, openSignIn, ensureBgmi } = usePlayer();
   const [profile, setProfile] = useState<GamerProfile | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [tab, setTabState] = useState<Tab>("board");
@@ -60,24 +60,24 @@ export function FinderClient() {
     return () => clearTimeout(id);
   }, []);
 
+  const loadProfile = useCallback(async () => {
+    try {
+      setProfile(await playerFetch<GamerProfile | null>("/finder/profile?game=bgmi"));
+    } finally {
+      setLoaded(true);
+    }
+  }, []);
   useEffect(() => {
     if (!me) return;
-    let alive = true;
-    playerFetch<GamerProfile | null>("/finder/profile?game=bgmi")
-      .then((p) => {
-        if (!alive) return;
-        setProfile(p);
-        setLoaded(true);
-      })
-      .catch(() => setLoaded(true));
-    return () => {
-      alive = false;
-    };
-  }, [me]);
+    const id = setTimeout(() => void loadProfile().catch(() => undefined), 0);
+    return () => clearTimeout(id);
+  }, [me, loadProfile]);
   const onCount = useCallback((n: number) => setPending(n), []);
   const setTab = (t: Tab) => {
     setTabState(t);
     setQuery({ tab: t === "board" ? null : t });
+    // The card may have been created automatically by a post or Quick Match.
+    if (t === "card" && me) void loadProfile().catch(() => undefined);
   };
 
   if (!opts || !ready) return <Skeleton className="h-96" />;
@@ -88,15 +88,9 @@ export function FinderClient() {
       <Button onClick={() => openSignIn("Sign in to create your Player Card and team up.")}>Sign in with Google</Button>
     </Card>
   );
-  const needCard = (
-    <Card className="flex flex-col items-start gap-3 p-6">
-      <p className="text-muted">Create your Player Card first, then you can post on the board.</p>
-      <Button onClick={() => setTab("card")}>Create my card</Button>
-    </Card>
-  );
-  const postForRoom = () => {
+  const postForRoom = async () => {
     if (!me) return openSignIn("Sign in to find teammates for this room.");
-    if (!profile) return setTab("card");
+    if (!(await ensureBgmi())) return;
     setTab("mine");
     setOpenNew(true);
   };
@@ -111,24 +105,17 @@ export function FinderClient() {
       </TabsList>
 
       <TabsContent value="board">
-        {me && loaded && !profile && (
-          <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 border-primary/40 p-4">
-            <p className="text-sm">Create your Player Card (roles, language, play time) so squads know who you are.</p>
-            <Button size="sm" onClick={() => setTab("card")}>Create my card</Button>
-          </Card>
-        )}
-        <QuickMatchCard opts={opts} profile={profile} onNeedCard={() => setTab("card")} />
+        <QuickMatchCard opts={opts} profile={profile} />
         <div className="h-4" aria-hidden="true" />
         <FinderBoard
           opts={opts}
           profile={profile}
-          onNeedCard={() => setTab("card")}
           room={room}
           onClearRoom={() => {
             setRoom(null);
             setQuery({ room: null });
           }}
-          onPostForRoom={postForRoom}
+          onPostForRoom={() => void postForRoom()}
         />
       </TabsContent>
 
@@ -154,7 +141,7 @@ export function FinderClient() {
       </TabsContent>
 
       <TabsContent value="mine">
-        {!me ? gate("Sign in to post and see your requests.") : !profile ? needCard : <FinderMine opts={opts} profile={profile} onCount={onCount} room={room} openNew={openNew} onOpenNewChange={setOpenNew} />}
+        {!me ? gate("Sign in to post and see your requests.") : <FinderMine opts={opts} profile={profile ?? DEFAULT_PROFILE} onCount={onCount} room={room} openNew={openNew} onOpenNewChange={setOpenNew} />}
       </TabsContent>
 
       <TabsContent value="teammates">{!me ? gate("Sign in to see and endorse your squad-mates.") : <FinderTeammates opts={opts} />}</TabsContent>

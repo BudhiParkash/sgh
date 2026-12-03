@@ -24,7 +24,7 @@ interface Room {
   registrationOpensAt: string; registrationClosesAt: string; revealMinutes: number; points: { placement: number[]; perKill: number };
   prizes: { rank: number; coinsPerPlayer: number; label: string }[]; rulesHtml: string; published: boolean; status: "upcoming" | "completed" | "cancelled"; matches: Match[];
 }
-interface Entry { id: string; status: string; slot: number | null; teamName: string; teamTag: string; dqReason?: string; players: { id: string; name: string; characterId: string }[]; substitute: { id: string; name: string; characterId: string } | null }
+interface Entry { id: string; status: string; slot: number | null; teamName: string; teamTag: string; dqReason?: string; players: { id: string; name: string; characterId: string }[]; substitute: { id: string; name: string; characterId: string } | null; roster?: { ign: string; characterId: string; substitute: boolean; hasAccount: boolean }[] }
 interface Standing { rank: number; entryId: string; teamName: string; matchesPlayed: number; placementPoints: number; kills: number; total: number }
 
 const MAPS = Object.keys(MAP_LABEL);
@@ -311,7 +311,7 @@ export default function RoomEditPage({ params }: { params: Promise<{ id: string 
                 <Card className="flex flex-col gap-1 p-3 text-sm md:flex-row md:items-center md:justify-between">
                   <div>
                     <p className="font-semibold">{e.slot ? `#${e.slot} ` : ""}{e.teamTag && `[${e.teamTag}] `}{e.teamName} <Badge tone={e.status === "confirmed" ? "success" : e.status === "waitlist" ? "info" : "warning"}>{e.status}</Badge></p>
-                    <p className="text-muted">{e.players.map((p) => `${p.name} (${p.characterId || "no ID"})`).join(", ")}{e.substitute && ` · sub ${e.substitute.name} (${e.substitute.characterId})`}</p>
+                    <p className="text-muted">{e.roster?.length ? e.roster.map((r) => `${r.ign} (${r.characterId})${r.substitute ? " · sub" : ""}${r.hasAccount ? "" : " · no account"}`).join(", ") : <>{e.players.map((p) => `${p.name} (${p.characterId || "no ID"})`).join(", ")}{e.substitute && ` · sub ${e.substitute.name} (${e.substitute.characterId || "no ID"})`}</>}</p>
                     {e.dqReason && <p className="text-danger">DQ: {e.dqReason}</p>}
                   </div>
                   {e.status === "confirmed" && r.status === "upcoming" && can("room:results") && <Button size="sm" variant="ghost" className="text-danger" onClick={() => setDq(e)}>Disqualify</Button>}

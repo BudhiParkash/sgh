@@ -10,6 +10,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Select, Textarea } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/states";
 import { errorText, playerFetch } from "@/lib/play/client";
+import { usePlayer } from "@/lib/play/context";
 import { formatDateTime } from "@/lib/format";
 import { MODE_LABEL, type FinderOptions, type GamerProfile, type JoinRequest, type LfgPost, type PostKind, type RoomMode, type Squad } from "@/lib/play/types";
 import { PostCard, ReportDialog } from "./finder-board";
@@ -36,6 +37,7 @@ export function NewPostDialog({
   room?: RoomContext | null;
 }) {
   const g = gameOf(opts);
+  const { ensureBgmi } = usePlayer();
   const [kind, setKind] = useState<PostKind>("player_needs_squad");
   const [squads, setSquads] = useState<Squad[]>([]);
   const [squadId, setSquadId] = useState("");
@@ -86,6 +88,7 @@ export function NewPostDialog({
           className="flex flex-col gap-5"
           onSubmit={async (e) => {
             e.preventDefault();
+            if (!(await ensureBgmi("Squads use these to add you in BGMI."))) return;
             setBusy(true);
             setErr(null);
             try {

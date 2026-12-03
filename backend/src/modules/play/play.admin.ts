@@ -268,7 +268,19 @@ export function roomAdminRoutes(): Router {
       return { id: String(id), name: publicPlayerName(p), characterId: p?.characterId ?? "", email: p?.email ?? "" };
     };
     ok(res, {
-      entries: entries.map((e) => ({ id: e.id, status: e.status, slot: e.slot ?? null, teamName: e.teamName, teamTag: e.teamTag, dqReason: e.dqReason, createdAt: created_(e as never), players: e.players.map(pl), substitute: e.substitute ? pl(e.substitute) : null })),
+      entries: entries.map((e) => ({
+        id: e.id,
+        status: e.status,
+        slot: e.slot ?? null,
+        teamName: e.teamName,
+        teamTag: e.teamTag,
+        dqReason: e.dqReason,
+        createdAt: created_(e as never),
+        players: e.players.map(pl),
+        substitute: e.substitute ? pl(e.substitute) : null,
+        /** BGMI name + Character ID of every player as registered (accounts or not) — for checking the lobby. */
+        roster: (e.roster?.length ? e.roster : []).map((x) => ({ ign: x.ign, characterId: x.characterId, substitute: x.substitute, hasAccount: Boolean(x.player) })),
+      })),
       standings: room.status === "completed" && room.finalStandings ? room.finalStandings : computeStandings(room, entries),
     });
   });

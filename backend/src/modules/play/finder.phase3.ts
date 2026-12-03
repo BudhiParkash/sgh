@@ -15,7 +15,7 @@ import { v, validate } from "../../middleware/validate.js";
 import { audit } from "../audit/audit.service.js";
 import { contactInfoProblem, FINDER_GAMES, FINDER_GAME_KEYS, keysOf, LANGUAGES } from "./finder.config.js";
 import { GamerProfileModel, PlayerBlockModel, QuickTicketModel, SquadMessageModel, TierVerificationModel } from "./finder.models.js";
-import { blockedIds } from "./finder.service.js";
+import { blockedIds, ensureProfile } from "./finder.service.js";
 import { notify } from "./notifications.js";
 import { publicPlayerName } from "./player-auth.js";
 import { PlayerModel, SquadModel, SQUADS_PER_PLAYER } from "./play.models.js";
@@ -31,15 +31,12 @@ const CHAT_PAGE = 50;
 type Ticket = InstanceType<typeof QuickTicketModel>;
 const me = (req: Request) => req.player!._id;
 
-/** Quick Match and chat need a complete identity, like posting on the board. */
-async function requireReady(req: Request, game: string) {
+/** Quick Match needs your BGMI name + Character ID; the Player Card is created automatically. */
+async function requireReady(req: Request, game: string, hint: Parameters<typeof ensureProfile>[2] = {}) {
   const p = req.player!;
-  if (!p.ign || !p.characterId) throw badRequest("Add your BGMI name and Character ID in your account first — your squad needs them to add you in-game.");
-  const prof = await GamerProfileModel.findOne({ player: p._id, game });
-  if (!prof) throw badRequest("Create your Player Card first.");
-  return prof;
+  if (!p.ign || !p.characterId) throw badRequest("Add your BGMI name and Character ID first — your squad needs them to add you in-game.");
+  return ensureProfile(p._id, game, hint);
 }
-
 // ── Quick Match ────────────────────────────────────────────────────────────
 const groupSize = (game: string) => FINDER_GAMES[game]?.squadSize ?? 4;
 const isLive = (t: Ticket) => t.status === "waiting" && t.expiresAt > new Date();
@@ -228,7 +225,7 @@ export function finderPhase3PlayerRoutes(redis: Redis, auth: RequestHandler): Ro
       const g = FINDER_GAMES[b.game]!;
       if (!keysOf(g.modes).includes(b.mode)) throw badRequest("Pick a mode.", [{ path: "mode", message: "Unknown mode" }]);
       if (b.perspective && !keysOf(g.perspectives).includes(b.perspective)) throw badRequest("Unknown perspective.", [{ path: "perspective", message: "Unknown option" }]);
-      const prof = await requireReady(req, b.game);
+      const prof = await requireReady(req, b.game, { languages: b.languages, modes: [b.mode], ...(b.perspective && { perspectives: [b.perspective] }) });
       if (b.womenOnly && prof.gender !== "woman") throw forbidden("Women-only Quick Match is for players whose Player Card says Woman.");
       if ((await SquadModel.countDocuments({ "members.player": me(req), disbandedAt: null })) >= SQUADS_PER_PLAYER) throw conflict(`You're already in ${SQUADS_PER_PLAYER} squads. Leave one to use Quick Match.`);
       await QuickTicketModel.updateMany({ player: me(req), status: "waiting", expiresAt: { $lte: new Date() } }, { $set: { status: "expired" } });
@@ -305,7 +302,7 @@ export function finderPhase3PlayerRoutes(redis: Redis, auth: RequestHandler): Ro
       const tier = String(req.body?.tier ?? "");
       if (!keysOf(FINDER_GAMES[game]!.tiers).includes(tier)) throw badRequest("Pick the tier shown in your screenshot.", [{ path: "tier", message: "Required" }]);
       if (!req.file) throw badRequest("Attach a screenshot of your rank.", [{ path: "screenshot", message: "Required" }]);
-      await requireReady(req, game);
+      await requireReady(req, game, { tier });
       if (await TierVerificationModel.exists({ player: me(req), status: "pending" })) throw conflict("You already have a screenshot waiting for review.");
       if ((await TierVerificationModel.countDocuments({ player: me(req), createdAt: { $gte: new Date(Date.now() - 30 * 24 * 3600_000) } })) >= TIER_PROOF_PER_30_DAYS)
         throw conflict(`You can send up to ${TIER_PROOF_PER_30_DAYS} screenshots in 30 days.`);

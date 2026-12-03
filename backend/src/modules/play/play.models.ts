@@ -120,8 +120,25 @@ const entrySchema = new Schema(
     /** Display name frozen at registration (squad name or player IGN). */
     teamName: { type: String, required: true, maxlength: 60 },
     teamTag: { type: String, default: "", maxlength: 5 },
+    /** Linked site accounts in this entry (they see room IDs and results). Guests are only in `roster`. */
     players: [{ type: Types.ObjectId, ref: "Player" }],
     substitute: { type: Types.ObjectId, ref: "Player" },
+    /**
+     * The team as the captain entered it: BGMI name + Character ID per player. Teammates don't need an account;
+     * `player` is set when the row belongs to a site account (linked at registration, or claimed later and
+     * confirmed by the captain). Older entries have an empty roster and use `players` only.
+     */
+    roster: [
+      {
+        _id: false,
+        ign: { type: String, required: true, maxlength: 30 },
+        characterId: { type: String, required: true },
+        player: { type: Types.ObjectId, ref: "Player" },
+        substitute: { type: Boolean, default: false },
+        /** A player who says this row is them, waiting for the captain to confirm. */
+        claim: { player: { type: Types.ObjectId, ref: "Player" }, at: { type: Date } },
+      },
+    ],
     slot: { type: Number },
     status: { type: String, enum: ["confirmed", "waitlist", "withdrawn", "disqualified"], required: true },
     dqReason: { type: String, maxlength: 300 },
@@ -142,6 +159,52 @@ entryMemberSchema.index({ room: 1, player: 1 }, { unique: true });
 entryMemberSchema.index({ entry: 1 });
 entryMemberSchema.index({ player: 1 });
 export const RoomEntryMemberModel = model("RoomEntryMember", entryMemberSchema);
+
+/** One row per Character ID per room — the same BGMI player can't be in two teams of one room (accounts or not). */
+const rosterIdSchema = new Schema({
+  room: { type: Types.ObjectId, ref: "CustomRoom", required: true },
+  characterId: { type: String, required: true },
+  entry: { type: Types.ObjectId, ref: "RoomEntry", required: true },
+});
+rosterIdSchema.index({ room: 1, characterId: 1 }, { unique: true });
+rosterIdSchema.index({ entry: 1 });
+export const RoomRosterIdModel = model("RoomRosterId", rosterIdSchema);
+
+/** A captain's saved team, so the next registration is one tap. */
+export const SAVED_TEAMS_PER_PLAYER = 5;
+const savedTeamSchema = new Schema(
+  {
+    owner: { type: Types.ObjectId, ref: "Player", required: true },
+    name: { type: String, required: true, trim: true, maxlength: 40 },
+    tag: { type: String, default: "", uppercase: true, maxlength: 5 },
+    /** Teammates (the captain is always the owner and is not stored here). */
+    players: [{ _id: false, ign: { type: String, required: true, maxlength: 30 }, characterId: { type: String, required: true } }],
+  },
+  { timestamps: true },
+);
+savedTeamSchema.index({ owner: 1, name: 1 }, { unique: true });
+export const SavedTeamModel = model("SavedTeam", savedTeamSchema);
+
+/** Room prize for a roster player without an account: kept 30 days so they can claim it by signing up. */
+export const HELD_PRIZE_DAYS = 30;
+const heldPrizeSchema = new Schema(
+  {
+    room: { type: Types.ObjectId, ref: "CustomRoom", required: true },
+    entry: { type: Types.ObjectId, ref: "RoomEntry", required: true },
+    rank: { type: Number, required: true },
+    characterId: { type: String, required: true },
+    ign: { type: String, default: "" },
+    coins: { type: Number, required: true, min: 1 },
+    status: { type: String, enum: ["held", "claimed"], default: "held" },
+    expiresAt: { type: Date, required: true },
+    claimedBy: { type: Types.ObjectId, ref: "Player" },
+    claimedAt: { type: Date },
+  },
+  { timestamps: true },
+);
+heldPrizeSchema.index({ room: 1, rank: 1, characterId: 1 }, { unique: true });
+heldPrizeSchema.index({ entry: 1, characterId: 1, status: 1 });
+export const HeldPrizeModel = model("HeldPrize", heldPrizeSchema);
 
 // ── SGC coins ───────────────────────────────────────────────────────────────
 const coinTxSchema = new Schema(

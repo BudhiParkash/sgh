@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { BadgeCheck, Mic, MicOff, Sparkles, ThumbsUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { publicFetch } from "@/lib/play/client";
-import type { FinderGame, FinderOption, FinderOptions, PlayerCardInfo } from "@/lib/play/types";
+import type { FinderGame, FinderOption, FinderOptions, GamerProfile, PlayerCardInfo } from "@/lib/play/types";
 import { cn } from "@/lib/utils";
 
 let cached: FinderOptions | null = null;
@@ -31,6 +31,25 @@ export function useFinderOptions(): FinderOptions | null {
   }, []);
   return opts;
 }
+
+/** Used before a player has a Player Card (it's created automatically on their first post or Quick Match). */
+export const DEFAULT_PROFILE: GamerProfile = {
+  game: "bgmi",
+  roles: [],
+  playStyle: "",
+  modes: [],
+  perspectives: [],
+  maps: [],
+  tier: "",
+  languages: ["hi"],
+  region: "",
+  playTimes: [],
+  mic: false,
+  about: "",
+  gender: "undisclosed",
+  showGenderBadge: false,
+  complete: true,
+};
 
 export const gameOf = (o: FinderOptions, key = "bgmi"): FinderGame => o.games.find((g) => g.key === key) ?? o.games[0]!;
 export const labelOf = (list: FinderOption[], key: string) => list.find((x) => x.key === key)?.label ?? key;

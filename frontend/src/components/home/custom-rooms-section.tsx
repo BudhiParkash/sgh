@@ -30,8 +30,8 @@ export function CustomRoomsSection({ upcoming, completed }: { upcoming: Room[]; 
         <EmptyState
           level={3}
           title="No custom rooms scheduled right now"
-          description="New rooms are announced on our YouTube and Instagram. Sign in and build your squad so you're ready."
-          action={<Button asChild size="sm"><Link href="/account">Create or join a squad</Link></Button>}
+          description="New rooms are announced on our YouTube and Instagram. When one opens, the captain registers the team in one form."
+          action={<Button asChild size="sm"><Link href="/squad-finder">No team? Find teammates</Link></Button>}
         />
       ) : (
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

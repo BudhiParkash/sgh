@@ -78,3 +78,13 @@ New admin pages:
 - **Custom rooms:** settings, matches, results entry, registrations and complete.
 - **Rewards.**
 - **Redemptions:** the approval queue.
+
+## Simple team registration (2026-12-03)
+
+- The captain registers a team on the room page in one form: team name + each teammate's BGMI name and Character ID (+ optional substitute). **Teammates don't need an account.** The old "register one of my squads" API (`squadId` + `playerIds`) still works.
+- `RoomEntry.roster` stores every row (`ign`, `characterId`, `player?`, `substitute`, `claim?`). A row whose Character ID belongs to an active account is linked straight away (that player sees room IDs); banned/deleted accounts can't be registered.
+- `RoomRosterId` (unique room + Character ID): the same BGMI player can't be in two teams of one room, account or not.
+- Saved teams (`SavedTeam`, max 5 per captain, `GET/DELETE /player/teams`) fill the form next time; saved automatically unless unticked.
+- Claims: when a player sets their Character ID and it matches a roster row from the last 30 days, the captain gets a notification and confirms/rejects (`GET /player/roster-claims`, `POST /roster-claims/confirm|reject`). Confirming links the account and pays any held prize.
+- Prizes for rows without an account are stored as `HeldPrize` (30 days) and credited on confirmation (`held:<id>` ledger key).
+- BGMI name + Character ID are asked in a small popup only when a feature needs them (`ensureBgmi()` in the player context). The Squad Finder Player Card is created automatically from the first post / Quick Match (`ensureProfile`).

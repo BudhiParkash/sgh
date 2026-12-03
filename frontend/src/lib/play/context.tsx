@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { playerFetch, setPlayerCsrf } from "./client";
 import type { Me } from "./types";
 
@@ -34,6 +34,14 @@ interface PlayerCtx {
   openSignIn: (reason?: string) => void;
   closeSignIn: () => void;
   signInReason: string | null;
+  /**
+   * Makes sure the player has a BGMI name + Character ID, asking in a small popup only if missing.
+   * Resolves true when they're set (or already were), false if the player closed the popup or isn't signed in.
+   */
+  ensureBgmi: (reason?: string) => Promise<boolean>;
+  bgmiPrompt: { reason: string } | null;
+  /** Called by the popup when it closes: true = saved. */
+  finishBgmi: (saved: boolean) => void;
 }
 
 const Ctx = createContext<PlayerCtx | null>(null);
@@ -43,6 +51,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
   const [signInReason, setReason] = useState<string | null>(null);
+  const [bgmiPrompt, setBgmiPrompt] = useState<{ reason: string } | null>(null);
+  const bgmiResolve = useRef<((ok: boolean) => void) | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -100,8 +110,27 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       },
       closeSignIn: () => setSignInOpen(false),
       signInReason,
+      ensureBgmi: (reason) => {
+        if (!me) {
+          setReason(reason ?? null);
+          setSignInOpen(true);
+          return Promise.resolve(false);
+        }
+        if (me.ign && me.characterId) return Promise.resolve(true);
+        bgmiResolve.current?.(false);
+        setBgmiPrompt({ reason: reason ?? "Your squad needs these to add you in BGMI." });
+        return new Promise<boolean>((resolve) => {
+          bgmiResolve.current = resolve;
+        });
+      },
+      bgmiPrompt,
+      finishBgmi: (saved) => {
+        setBgmiPrompt(null);
+        bgmiResolve.current?.(saved);
+        bgmiResolve.current = null;
+      },
     }),
-    [me, ready, refresh, signInOpen, signInReason],
+    [me, ready, refresh, signInOpen, signInReason, bgmiPrompt],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -120,6 +149,9 @@ const FALLBACK: PlayerCtx = {
   },
   closeSignIn: () => undefined,
   signInReason: null,
+  ensureBgmi: async () => false,
+  bgmiPrompt: null,
+  finishBgmi: () => undefined,
 };
 
 export function usePlayer(): PlayerCtx {

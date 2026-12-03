@@ -23,6 +23,7 @@ import { Footer } from "@/components/layout/footer";
 import { apiGetOr } from "@/lib/api/server";
 import { Header } from "@/components/layout/header";
 import { SignInDialog } from "@/components/play/sign-in-dialog";
+import { BgmiDetailsDialog } from "@/components/play/bgmi-details-dialog";
 import { PlayerProvider } from "@/lib/play/context";
 import { SkipLink } from "@/components/layout/skip-link";
 import { BottomTabs } from "@/components/layout/bottom-tabs";
@@ -44,6 +45,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <WebVitals />
       <ConsentManager ga4Id={settings?.analytics?.ga4Id ?? null} />
       <SignInDialog />
+      <BgmiDetailsDialog />
     </div>
     </PlayerProvider>
   );

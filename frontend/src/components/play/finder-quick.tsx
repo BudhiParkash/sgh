@@ -10,7 +10,7 @@ import { Field, Select } from "@/components/ui/field";
 import { errorText, playerFetch } from "@/lib/play/client";
 import { usePlayer } from "@/lib/play/context";
 import type { FinderOptions, GamerProfile, QuickTicket } from "@/lib/play/types";
-import { ChipGroup, gameOf, labelOf, labelsOf, timeLeft } from "./finder-shared";
+import { ChipGroup, DEFAULT_PROFILE, gameOf, labelOf, labelsOf, timeLeft } from "./finder-shared";
 
 const POLL_MS = 10_000;
 
@@ -78,8 +78,8 @@ function QuickDialog({ open, onOpenChange, opts, profile, onStarted }: { open: b
 }
 
 /** Board banner: start Quick Match, show the live search, or the squad that was found. */
-export function QuickMatchCard({ opts, profile, onNeedCard }: { opts: FinderOptions; profile: GamerProfile | null; onNeedCard: () => void }) {
-  const { me, openSignIn } = usePlayer();
+export function QuickMatchCard({ opts, profile }: { opts: FinderOptions; profile: GamerProfile | null }) {
+  const { me, openSignIn, ensureBgmi } = usePlayer();
   const g = gameOf(opts);
   const [ticket, setTicket] = useState<QuickTicket | null>(null);
   const [open, setOpen] = useState(false);
@@ -108,9 +108,9 @@ export function QuickMatchCard({ opts, profile, onNeedCard }: { opts: FinderOpti
     return () => clearInterval(id);
   }, [searching, load]);
 
-  const start = () => {
+  const start = async () => {
     if (!me) return openSignIn("Sign in to use Quick Match.");
-    if (!profile) return onNeedCard();
+    if (!(await ensureBgmi("Your new squad uses these to add you in BGMI."))) return;
     setOpen(true);
   };
   const justMatched = ticket?.status === "matched" && ticket.squad && recent;
@@ -147,7 +147,7 @@ export function QuickMatchCard({ opts, profile, onNeedCard }: { opts: FinderOpti
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" asChild><Link href="/squad-finder?tab=teammates">Open squad chat</Link></Button>
-            <Button size="sm" variant="ghost" onClick={start}>Search again</Button>
+            <Button size="sm" variant="ghost" onClick={() => void start()}>Search again</Button>
           </div>
         </>
       ) : (
@@ -159,16 +159,16 @@ export function QuickMatchCard({ opts, profile, onNeedCard }: { opts: FinderOpti
               {ticket?.status === "expired" ? "Your last search timed out — not enough players yet. Try again or post on the board." : `Don't want to browse? Pick a mode and language and we'll group you into a squad of ${g.squadSize} automatically.`}
             </p>
           </div>
-          <Button onClick={start}><Zap aria-hidden="true" /> Quick Match</Button>
+          <Button onClick={() => void start()}><Zap aria-hidden="true" /> Quick Match</Button>
         </>
       )}
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
-      {profile && (
+      {me && (
         <QuickDialog
           open={open}
           onOpenChange={setOpen}
           opts={opts}
-          profile={profile}
+          profile={profile ?? DEFAULT_PROFILE}
           onStarted={(t) => {
             setOpen(false);
             setTicket(t);

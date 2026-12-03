@@ -160,20 +160,18 @@ export function ReportDialog({ target, opts, onClose, onDone }: { target: { play
 export function FinderBoard({
   opts,
   profile,
-  onNeedCard,
   room,
   onClearRoom,
   onPostForRoom,
 }: {
   opts: FinderOptions;
   profile: GamerProfile | null;
-  onNeedCard: () => void;
   /** When set, only posts for this custom room are shown. */
   room?: { slug: string; title: string } | null;
   onClearRoom?: () => void;
   onPostForRoom?: () => void;
 }) {
-  const { me, openSignIn } = usePlayer();
+  const { me, openSignIn, ensureBgmi } = usePlayer();
   const g = gameOf(opts);
   const [f, setF] = useState<Filters>(NO_FILTERS);
   const [posts, setPosts] = useState<LfgPost[] | null>(null);
@@ -209,9 +207,9 @@ export function FinderBoard({
   }, [load, me?.id]);
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setF((x) => ({ ...x, [k]: v }));
-  const act = (post: LfgPost) => {
+  const act = async (post: LfgPost) => {
     if (!me) return openSignIn("Sign in to team up with other players.");
-    if (!profile) return onNeedCard();
+    if (!(await ensureBgmi("Teammates use these to add you in BGMI once you're in the same squad."))) return;
     setRequestFor(post);
   };
   const block = async (playerId: string) => {
@@ -288,7 +286,7 @@ export function FinderBoard({
                       ) : p.myRequest?.status === "accepted" ? (
                         <Badge tone="success">Accepted</Badge>
                       ) : (
-                        <Button size="sm" onClick={() => act(p)}><UserPlus aria-hidden="true" /> {p.kind === "squad_needs_players" ? "Ask to join" : "Invite to squad"}</Button>
+                        <Button size="sm" onClick={() => void act(p)}><UserPlus aria-hidden="true" /> {p.kind === "squad_needs_players" ? "Ask to join" : "Invite to squad"}</Button>
                       )}
                       {me && (
                         <span className="ml-auto flex">

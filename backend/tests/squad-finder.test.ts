@@ -81,8 +81,15 @@ describe("Squad Finder", () => {
   it("squad needs players: browse → request → captain accepts → player is in the real squad with Character IDs visible; post closes when filled", async () => {
     const cap = await player("cap1");
     const squadId = await squadOf(cap);
+    // No Player Card needed: it's created from the post. No BGMI details → asked for them first.
     const noCard = await player("nocard", null);
-    expect((await call(noCard, "post", "/finder/posts").send(squadPost(await squadOf(noCard, "Solo")))).status).toBe(400);
+    const auto = await call(noCard, "post", "/finder/posts").send(squadPost(await squadOf(noCard, "Solo")));
+    expect(auto.status, JSON.stringify(auto.body)).toBe(201);
+    expect((await GamerProfileModel.findOne({ player: noCard.id }))!.languages).toEqual(["hi"]);
+    await call(noCard, "post", `/finder/posts/${auto.body.data.id}/close`);
+    const noIgn = await player("noign", null);
+    await PlayerModel.updateOne({ _id: noIgn.id }, { $set: { ign: "" } });
+    expect((await call(noIgn, "post", "/finder/posts").send({ kind: "player_needs_squad", modes: ["classic"], languages: ["hi"] })).status).toBe(400);
 
     const created = await call(cap, "post", "/finder/posts").send(squadPost(squadId));
     expect(created.status, JSON.stringify(created.body)).toBe(201);
@@ -432,8 +439,9 @@ describe("Squad Finder phase 3", () => {
     const e = await player("qm_e");
     const f = await player("qm_f");
     const g = await player("qm_g");
-    const noCard = await player("qm_nocard", null);
-    expect((await quick(noCard, {})).status).toBe(400);
+    const noIgn = await player("qm_noign", null);
+    await PlayerModel.updateOne({ _id: noIgn.id }, { $set: { ign: "" } });
+    expect((await quick(noIgn, {})).status).toBe(400); // BGMI name needed
     expect((await quick(a, { mode: "zombie" })).status).toBe(400);
     expect((await quick(a, { womenOnly: true })).status).toBe(403);
 

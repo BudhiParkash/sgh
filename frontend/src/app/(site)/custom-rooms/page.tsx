@@ -35,19 +35,19 @@ export default async function CustomRoomsPage() {
         <p className="mb-1 text-sm font-semibold text-primary">Shivanshi Custom Rooms</p>
         <h1 className="text-display font-bold">BGMI custom rooms — free to play</h1>
         <p className="mt-3 text-muted md:text-lg">
-          Solo, duo and squad custom matches for BGMI (Battlegrounds Mobile India, the Indian version of PUBG Mobile). Build your squad, register, get your slot and play — results and winners appear here, and big matches stream live.
+          Solo, duo and squad custom matches for BGMI (Battlegrounds Mobile India, the Indian version of PUBG Mobile). Open a room, type your team&apos;s BGMI names and Character IDs, and you&apos;re in — results and winners appear here, and big matches stream live.
         </p>
         <div className="mt-5 flex flex-wrap gap-3">
-          <Button asChild><Link href="/account">Create or join a squad</Link></Button>
-          <Button asChild variant="secondary"><Link href="/squad-finder">No squad? Find teammates</Link></Button>
+          <Button asChild><Link href="#rooms">See open rooms</Link></Button>
+          <Button asChild variant="secondary"><Link href="/squad-finder">No team? Find teammates</Link></Button>
           <Button asChild variant="secondary"><Link href="/legal/custom-room-rules">Read the rules</Link></Button>
         </div>
       </header>
 
       <ul className="mb-12 grid gap-3 sm:grid-cols-3" aria-label="How it works">
         {[
-          { icon: Users, t: "1. Squad up", d: "Sign in with Google, add your BGMI name and Character ID, and invite your teammates with a code." },
-          { icon: Trophy, t: "2. Register & play", d: "The captain registers the team. Room ID and password appear on the room page shortly before the match." },
+          { icon: Users, t: "1. Register your team", d: "The captain signs in and types each player's BGMI name and Character ID. Teammates don't need an account." },
+          { icon: Trophy, t: "2. Get the room ID & play", d: "The room ID and password appear on the room page shortly before the match. Share them with your team." },
           { icon: Coins, t: "3. Win SGC coins", d: "Winners get SGC coins to spend in the rewards store. Always free — no entry fees, ever." },
         ].map((s) => (
           <li key={s.t}>
@@ -60,7 +60,7 @@ export default async function CustomRoomsPage() {
         ))}
       </ul>
 
-      <section aria-labelledby="upcoming-h" className="mb-14">
+      <section id="rooms" aria-labelledby="upcoming-h" className="mb-14 scroll-mt-24">
         <h2 id="upcoming-h" className="mb-5 text-2xl font-bold">Upcoming &amp; live rooms</h2>
         {upcoming.length ? (
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

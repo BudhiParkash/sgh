@@ -18,6 +18,9 @@ const ICON: Record<PlayerNotification["type"], typeof Bell> = {
   quick_match_found: Zap,
   tier_verified: BadgeCheck,
   tier_rejected: ShieldX,
+  roster_claim: UserPlus,
+  roster_confirmed: UserCheck,
+  roster_rejected: UserX,
 };
 const POLL_MS = 60_000;
 

@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { credit, playConfig } from "./coins.service.js";
-import { EndorsementModel, JoinRequestModel, PlayerBlockModel } from "./finder.models.js";
+import { EndorsementModel, GamerProfileModel, JoinRequestModel, PlayerBlockModel } from "./finder.models.js";
 import { notify } from "./notifications.js";
 import { PlayerModel, RoomEntryModel, RoomModel, SquadModel } from "./play.models.js";
 
@@ -100,4 +100,30 @@ export async function finderRoomBonus(
     }
   }
   return credited;
+}
+
+/**
+ * The Player Card is created automatically the first time a player uses Squad Finder, from what they just told
+ * us (languages, mode, role…). Nobody has to fill a card form before they can play.
+ */
+export async function ensureProfile(
+  player: Types.ObjectId,
+  game: string,
+  hint: Partial<{ languages: string[]; roles: string[]; modes: string[]; perspectives: string[]; playTimes: string[]; tier: string; mic: boolean }> = {},
+) {
+  const existing = await GamerProfileModel.findOne({ player, game });
+  if (existing) {
+    // Fill languages from this action if the auto-made card had none yet.
+    if (!existing.languages.length && hint.languages?.length) {
+      existing.languages = hint.languages;
+      await existing.save();
+    }
+    return existing;
+  }
+  try {
+    return await GamerProfileModel.create({ player, game, ...hint });
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) return (await GamerProfileModel.findOne({ player, game }))!;
+    throw e;
+  }
 }

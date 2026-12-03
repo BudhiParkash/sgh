@@ -81,7 +81,15 @@ export interface RoomDetail extends RoomCard {
 
 export interface MyRoomStatus {
   registration: RoomCard["registration"];
-  entry: { id: string; status: "confirmed" | "waitlist" | "withdrawn" | "disqualified"; slot: number | null; teamName: string; isCaptain: boolean; dqReason?: string } | null;
+  entry: {
+    id: string;
+    status: "confirmed" | "waitlist" | "withdrawn" | "disqualified";
+    slot: number | null;
+    teamName: string;
+    isCaptain: boolean;
+    dqReason?: string;
+    roster?: { ign: string; characterId: string; substitute: boolean; hasAccount: boolean; claimPending: boolean }[];
+  } | null;
   credentials: { no: number; map: string; scheduledAt: string; roomId: string; roomPassword: string }[];
   revealMinutes: number;
 }
@@ -238,7 +246,7 @@ export interface Teammate {
 
 export interface PlayerNotification {
   id: string;
-  type: "finder_request" | "finder_accepted" | "finder_declined" | "finder_endorsed" | "coins_bonus" | "quick_match_found" | "tier_verified" | "tier_rejected";
+  type: "finder_request" | "finder_accepted" | "finder_declined" | "finder_endorsed" | "coins_bonus" | "quick_match_found" | "tier_verified" | "tier_rejected" | "roster_claim" | "roster_confirmed" | "roster_rejected";
   title: string;
   body: string;
   link: string;
@@ -278,4 +286,24 @@ export interface TierVerification {
   adminNote: string;
   createdAt: string;
   handledAt?: string;
+}
+
+export interface RosterPlayer {
+  ign: string;
+  characterId: string;
+}
+export interface SavedTeam {
+  id: string;
+  name: string;
+  tag: string;
+  /** Teammates (not the captain). */
+  players: RosterPlayer[];
+}
+export interface RosterClaim {
+  entryId: string;
+  teamName: string;
+  room: { title: string; slug: string } | null;
+  row: { ign: string; characterId: string; substitute: boolean };
+  claimant: { name: string; avatarUrl: string };
+  at: string;
 }

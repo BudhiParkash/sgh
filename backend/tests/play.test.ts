@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentPermissionFilter } from "../src/modules/admins/permissions.js";
 import { setGoogleVerifierForTests } from "../src/modules/play/player-auth.js";
-import { CoinTxModel, PlayerModel, RedemptionModel } from "../src/modules/play/play.models.js";
+import { CoinTxModel, HeldPrizeModel, PlayerModel, RedemptionModel } from "../src/modules/play/play.models.js";
 import { computeStandings } from "../src/modules/play/room.service.js";
 import { istDay } from "../src/modules/play/coins.service.js";
 import { createAdmin, freshIp, makeApp, signInWith2fa, type Agent } from "./helpers.js";
@@ -206,6 +206,81 @@ describe("Play: accounts, squads, custom rooms, coins, rewards", () => {
     const final = (await request(app).get(`/api/v1/rooms/${room.slug}`)).body.data;
     expect(final).toMatchObject({ status: "completed" });
     expect(final.standings[0]).toMatchObject({ rank: 1, teamName: "Team ef" });
+  });
+
+  it("simple team registration: captain types teammates (no accounts needed), saved team, one Character ID per room, claim + held prize", async () => {
+    const admin = await owner();
+    const created = await acall(admin, "post", "/rooms").send(roomBody({ title: "Simple Reg Room", slotsTotal: 4 }));
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const room = created.body.data;
+    const uid = () => `7${Date.now() % 1_000_000}${Math.floor(Math.random() * 1000)}`;
+    const capt = await signUp("sr_cap", { ign: "SR_Captain", characterId: uid() });
+    const g1 = { ign: "GuestOne", characterId: uid() };
+    const g2 = { ign: "GuestTwo", characterId: uid() };
+    const known = await signUp("sr_known", { ign: "Known_Player", characterId: uid() });
+    const knownId = (await PlayerModel.findById(known.id))!.characterId!;
+    const reg = (a: PlayerAgent, body: object) => pcall(a, "post", `/rooms/${room.slug}/register`).send(body);
+
+    // Validation: wrong count, bad ID, duplicate IDs, missing team name, BGMI details of the captain.
+    expect((await reg(capt, { teamName: "Owls", teammates: [g1, g2] })).status).toBe(400);
+    expect((await reg(capt, { teamName: "Owls", teammates: [g1, g2, { ign: "Bad", characterId: "12ab" }] })).status).toBe(400);
+    expect((await reg(capt, { teamName: "Owls", teammates: [g1, g1, g2] })).status).toBe(400);
+    expect((await reg(capt, { teamName: "", teammates: [g1, g2, { ign: "Known", characterId: knownId }] })).status).toBe(400);
+    const noIds = await signUp("sr_noid");
+    expect((await reg(noIds, { teamName: "X", teammates: [g1, g2, { ign: "Z", characterId: uid() }] })).status).toBe(400);
+
+    const ok1 = await reg(capt, { teamName: "Night Owls", teamTag: "owl", teammates: [g1, g2, { ign: "Known", characterId: knownId }], substitutePlayer: { ign: "Sub_Guy", characterId: uid() } });
+    expect(ok1.status, JSON.stringify(ok1.body)).toBe(201);
+    expect(ok1.body.data).toMatchObject({ status: "confirmed", teamName: "Night Owls" });
+    // A teammate who already has an account is linked straight away (sees the room).
+    const knownView = (await pcall(known, "get", `/rooms/${room.slug}/me`)).body.data;
+    expect(knownView.entry).toMatchObject({ teamName: "Night Owls", isCaptain: false });
+    expect(knownView.entry.roster.map((x: any) => [x.ign, x.hasAccount])).toEqual([["SR_Captain", true], ["GuestOne", false], ["GuestTwo", false], ["Known_Player", true], ["Sub_Guy", false]]);
+    // The team was saved for next time.
+    const teams = (await pcall(capt, "get", "/teams")).body.data;
+    expect(teams[0]).toMatchObject({ name: "Night Owls", tag: "OWL" });
+    expect(teams[0].players).toHaveLength(4);
+
+    // Same Character ID can't play for two teams in one room (even without accounts).
+    const other = await signUp("sr_other", { ign: "Other_Cap", characterId: uid() });
+    const dup = await reg(other, { teamName: "Copycats", teammates: [g1, { ign: "A2", characterId: uid() }, { ign: "A3", characterId: uid() }] });
+    expect(dup.status).toBe(409);
+    expect(dup.body.error.message).toContain("GuestOne");
+    expect((await reg(other, { teamName: "Copycats", teammates: [{ ign: "B1", characterId: uid() }, { ign: "B2", characterId: uid() }, { ign: "B3", characterId: uid() }] })).status).toBe(201);
+
+    // Admin sees every BGMI name + Character ID to check the lobby.
+    const adminEntries = (await acall(admin, "get", `/rooms/${room.id}/entries`)).body.data.entries;
+    const owls = adminEntries.find((e: any) => e.teamName === "Night Owls");
+    expect(owls.roster.map((x: any) => x.characterId)).toContain(g1.characterId);
+
+    // Play and complete: account players get coins now; GuestOne's share is held.
+    await acall(admin, "patch", `/rooms/${room.id}/matches/1`).send({ status: "live" });
+    const copy = adminEntries.find((e: any) => e.teamName === "Copycats");
+    expect((await acall(admin, "put", `/rooms/${room.id}/matches/1/results`).send({ results: [{ entryId: owls.id, placement: 1, kills: 5 }, { entryId: copy.id, placement: 2, kills: 1 }] })).status).toBe(200);
+    await acall(admin, "patch", `/rooms/${room.id}/matches/2`).send({ status: "cancelled" });
+    expect((await acall(admin, "post", `/rooms/${room.id}/complete`)).status).toBe(200);
+    expect((await PlayerModel.findById(capt.id))!.coins).toBe(100);
+    expect((await PlayerModel.findById(known.id))!.coins).toBe(100);
+    expect(await HeldPrizeModel.countDocuments({ room: room.id, status: "held" })).toBe(3); // 2 guests + guest substitute
+
+    // GuestOne signs up and enters their Character ID → the captain gets a claim → confirms → coins paid.
+    const guest = await signUp("sr_guest1", { ign: "GuestOne", characterId: g1.characterId });
+    const claims = (await pcall(capt, "get", "/roster-claims")).body.data;
+    expect(claims).toHaveLength(1);
+    expect(claims[0]).toMatchObject({ teamName: "Night Owls", row: { ign: "GuestOne", characterId: g1.characterId }, claimant: { name: "GuestOne" } });
+    expect((await pcall(guest, "post", "/roster-claims/confirm").send({ entryId: claims[0].entryId, characterId: g1.characterId })).status).toBe(404); // not their team
+    const conf = await pcall(capt, "post", "/roster-claims/confirm").send({ entryId: claims[0].entryId, characterId: g1.characterId });
+    expect(conf.status, JSON.stringify(conf.body)).toBe(200);
+    expect(conf.body.data.coins).toBe(100);
+    expect((await PlayerModel.findById(guest.id))!.coins).toBe(100);
+    expect((await pcall(guest, "get", `/rooms/${room.slug}/me`)).body.data.entry).toMatchObject({ teamName: "Night Owls" });
+    expect((await pcall(capt, "get", "/roster-claims")).body.data).toEqual([]);
+
+    // Reject path: GuestTwo's claim is turned down.
+    const g2acc = await signUp("sr_guest2", { ign: "GuestTwo", characterId: g2.characterId });
+    const c2 = (await pcall(capt, "get", "/roster-claims")).body.data[0];
+    expect((await pcall(capt, "post", "/roster-claims/reject").send({ entryId: c2.entryId, characterId: g2.characterId })).status).toBe(204);
+    expect((await PlayerModel.findById(g2acc.id))!.coins).toBe(0);
   });
 
   it("standings tiebreakers: total, then placement points, then kills, then last placement", () => {

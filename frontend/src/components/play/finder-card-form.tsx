@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { EyeOff, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -55,41 +54,15 @@ export function PlayerCardForm({ opts, profile, onSaved }: { opts: FinderOptions
         }
       }}
     >
-      {profile && !profile.complete && (
-        <p className="rounded-md border border-warning/50 p-3 text-sm text-warning">
-          Add your BGMI name and Character ID in <Link href="/account" className="underline">your account</Link> before posting. Your squad needs them to add you in-game.
-        </p>
-      )}
+      <p className="text-sm text-muted">Only languages are needed — everything else is optional and helps squads pick you.</p>
+      <ChipGroup legend="Languages you speak in-game" options={opts.languages} value={f.languages} onChange={(v) => set("languages", v)} max={5} required />
       <ChipGroup legend="Your roles" options={g.roles} value={f.roles} onChange={(v) => set("roles", v)} max={3} />
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="fc-style" label="Play style">
-          {(a) => (
-            <Select {...a} value={f.playStyle} onChange={(e) => set("playStyle", e.target.value)}>
-              <option value="">—</option>
-              {g.playStyles.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-            </Select>
-          )}
-        </Field>
-        <Field id="fc-tier" label="Current tier" hint="Self-reported. Be honest — squads check in-game.">
+        <Field id="fc-tier" label="Current tier" hint="Self-reported — or verify it below with a screenshot.">
           {(a) => (
             <Select {...a} value={f.tier} onChange={(e) => set("tier", e.target.value)}>
               <option value="">—</option>
               {g.tiers.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-            </Select>
-          )}
-        </Field>
-      </div>
-      <ChipGroup legend="Languages you speak in-game" options={opts.languages} value={f.languages} onChange={(v) => set("languages", v)} max={5} required />
-      <ChipGroup legend="Modes" options={g.modes} value={f.modes} onChange={(v) => set("modes", v)} />
-      <ChipGroup legend="Perspective" options={g.perspectives} value={f.perspectives} onChange={(v) => set("perspectives", v)} />
-      <ChipGroup legend="When you usually play (IST)" options={opts.playTimes} value={f.playTimes} onChange={(v) => set("playTimes", v)} />
-      <ChipGroup legend="Favourite maps" options={g.maps} value={f.maps} onChange={(v) => set("maps", v)} />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="fc-region" label="Region" hint="Helps squads with ping. No exact location is shown.">
-          {(a) => (
-            <Select {...a} value={f.region} onChange={(e) => set("region", e.target.value)}>
-              <option value="">—</option>
-              {opts.regions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
             </Select>
           )}
         </Field>
@@ -98,28 +71,53 @@ export function PlayerCardForm({ opts, profile, onSaved }: { opts: FinderOptions
           <span className="text-sm">I use a mic</span>
         </label>
       </div>
-      <Field id="fc-about" label="About you" hint={`${f.about.length}/160 · No phone numbers, links or social handles.`}>
-        {(a) => <Textarea {...a} className="min-h-20" maxLength={160} value={f.about} onChange={(e) => set("about", e.target.value)} placeholder="e.g. Calm IGL, I call rotations early. Looking for a regular night squad." />}
-      </Field>
 
-      <Card className="flex flex-col gap-3 border-dashed p-4">
-        <p className="flex items-center gap-2 text-sm font-semibold"><EyeOff className="size-4" aria-hidden="true" /> Private: gender (optional)</p>
-        <p className="text-sm text-muted">Never shown to anyone unless you turn on the badge. Choosing “Woman” unlocks <strong className="text-text">women-only squads</strong>: posts only other women can see and join.</p>
-        <Field id="fc-gender" label="Gender">
-          {(a) => (
-            <Select {...a} value={f.gender} onChange={(e) => set("gender", e.target.value as Gender)}>
-              {opts.genders.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-            </Select>
-          )}
-        </Field>
-        {f.gender !== "undisclosed" && (
-          <label className="flex items-center gap-3 text-sm">
-            <input type="checkbox" className="size-5 accent-[var(--primary)]" checked={f.showGenderBadge} onChange={(e) => set("showGenderBadge", e.target.checked)} />
-            Show a badge on my card
-          </label>
-        )}
-        <p className="flex items-start gap-2 text-xs text-subtle"><ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> Fake profiles in women-only squads can be reported and are removed by our team.</p>
-      </Card>
+      <details className="group rounded-lg border border-border bg-surface-1 p-4">
+        <summary className="cursor-pointer text-sm font-semibold">More details (optional)</summary>
+        <div className="mt-4 flex flex-col gap-6">
+          <Field id="fc-style" label="Play style">
+            {(a) => (
+              <Select {...a} value={f.playStyle} onChange={(e) => set("playStyle", e.target.value)}>
+                <option value="">—</option>
+                {g.playStyles.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+              </Select>
+            )}
+          </Field>
+          <ChipGroup legend="Modes" options={g.modes} value={f.modes} onChange={(v) => set("modes", v)} />
+          <ChipGroup legend="Perspective" options={g.perspectives} value={f.perspectives} onChange={(v) => set("perspectives", v)} />
+          <ChipGroup legend="When you usually play (IST)" options={opts.playTimes} value={f.playTimes} onChange={(v) => set("playTimes", v)} />
+          <ChipGroup legend="Favourite maps" options={g.maps} value={f.maps} onChange={(v) => set("maps", v)} />
+          <Field id="fc-region" label="Region" hint="Helps squads with ping. No exact location is shown.">
+            {(a) => (
+              <Select {...a} value={f.region} onChange={(e) => set("region", e.target.value)}>
+                <option value="">—</option>
+                {opts.regions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+              </Select>
+            )}
+          </Field>
+          <Field id="fc-about" label="About you" hint={`${f.about.length}/160 · No phone numbers, links or social handles.`}>
+            {(a) => <Textarea {...a} className="min-h-20" maxLength={160} value={f.about} onChange={(e) => set("about", e.target.value)} placeholder="e.g. Calm IGL, I call rotations early. Looking for a regular night squad." />}
+          </Field>
+          <Card className="flex flex-col gap-3 border-dashed p-4">
+            <p className="flex items-center gap-2 text-sm font-semibold"><EyeOff className="size-4" aria-hidden="true" /> Private: gender (optional)</p>
+            <p className="text-sm text-muted">Never shown to anyone unless you turn on the badge. Choosing “Woman” unlocks <strong className="text-text">women-only squads</strong>: posts only other women can see and join.</p>
+            <Field id="fc-gender" label="Gender">
+              {(a) => (
+                <Select {...a} value={f.gender} onChange={(e) => set("gender", e.target.value as Gender)}>
+                  {opts.genders.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                </Select>
+              )}
+            </Field>
+            {f.gender !== "undisclosed" && (
+              <label className="flex items-center gap-3 text-sm">
+                <input type="checkbox" className="size-5 accent-[var(--primary)]" checked={f.showGenderBadge} onChange={(e) => set("showGenderBadge", e.target.checked)} />
+                Show a badge on my card
+              </label>
+            )}
+            <p className="flex items-start gap-2 text-xs text-subtle"><ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> Fake profiles in women-only squads can be reported and are removed by our team.</p>
+          </Card>
+        </div>
+      </details>
 
       {msg && <p role="status" className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.text}</p>}
       <Button type="submit" loading={busy} className="self-start">Save Player Card</Button>

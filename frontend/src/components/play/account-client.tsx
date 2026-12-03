@@ -12,6 +12,8 @@ import { Field, Input } from "@/components/ui/field";
 import { errorText, playerFetch } from "@/lib/play/client";
 import { usePlayer } from "@/lib/play/context";
 import type { Me, Squad } from "@/lib/play/types";
+import { RosterClaims, SavedTeams } from "./account-teams";
+import { CharacterIdHelp } from "./bgmi-details-dialog";
 
 function ProfileForm({ me, onSaved }: { me: Me; onSaved: () => Promise<void> }) {
   const [displayName, setDisplayName] = useState(me.displayName);
@@ -43,9 +45,10 @@ function ProfileForm({ me, onSaved }: { me: Me; onSaved: () => Promise<void> }) 
       <Field id="ign" label="BGMI in-game name" hint="Exactly as it appears in BGMI — shown in room results." required>
         {(a) => <Input {...a} value={ign} onChange={(e) => setIgn(e.target.value)} minLength={2} maxLength={30} />}
       </Field>
-      <Field id="characterId" label="BGMI Character ID" hint={me.characterIdLocked ? "Locked after a reward redemption — contact us to change it." : "In BGMI: tap your profile → the number under your name (Character ID). Used to verify you in rooms and to deliver rewards."} required>
+      <Field id="characterId" label="BGMI Character ID" hint={me.characterIdLocked ? "Locked after a reward redemption — contact us to change it." : "Used to check you in rooms and to deliver rewards."} required>
         {(a) => <Input {...a} inputMode="numeric" pattern="\d{6,15}" value={characterId} onChange={(e) => setCharacterId(e.target.value.replace(/\D/g, ""))} disabled={me.characterIdLocked} />}
       </Field>
+      <CharacterIdHelp />
       {msg && <p role="status" className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.text}</p>}
       <Button type="submit" loading={busy} className="self-start">Save profile</Button>
     </form>
@@ -159,6 +162,7 @@ export function AccountClient() {
 
   return (
     <div className="grid gap-8 lg:grid-cols-2">
+      <RosterClaims />
       <section aria-labelledby="profile-h" className="flex flex-col gap-4">
         <h2 id="profile-h" className="text-2xl font-bold">Profile</h2>
         <Card className="p-5">
@@ -209,7 +213,8 @@ export function AccountClient() {
           </Card>
         )}
         {msg && <p role="alert" className="text-sm text-danger">{msg}</p>}
-        <p className="text-sm text-muted">Squads have up to 5 members (4 players + 1 substitute). The captain registers the squad for <Link href="/custom-rooms" className="underline">custom rooms</Link>. Missing players? Find them on the <Link href="/squad-finder" className="underline">Squad Finder</Link>.</p>
+        <p className="text-sm text-muted">Squads are optional. To play a <Link href="/custom-rooms" className="underline">custom room</Link>, the captain can simply type the teammates&apos; BGMI names and Character IDs on the room page. Squads are handy for Squad Finder, squad chat and endorsements.</p>
+        <SavedTeams />
       </section>
 
       <Dialog open={del} onOpenChange={setDel}>
